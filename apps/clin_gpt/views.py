@@ -278,6 +278,10 @@ def sensor_webhook(request):
     highest_severity = rule_result.get('highest_severity', 'none')
 
     logger.info(f"[Webhook] device_id={device_id} highest_severity={highest_severity} alerts={rule_result.get('alert_count')}")
+    ml_input = dict(rule_engine_input)
+    ml_input['temperature_f'] = patient_data.get('temperature')
+    ml_prediction = run_ml_risk_prediction(ml_input)
+    logger.info(f"[Webhook] ML prediction: {ml_prediction}")
 
     notif_result = None
     if highest_severity != 'none':
