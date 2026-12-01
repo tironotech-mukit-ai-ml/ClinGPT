@@ -17,6 +17,7 @@ sentence-transformers
 # torch will be installed separately in Dockerfile (CPU version)
 langchain
 langchain-community
+xgboost
 
 # PHI Detection & Guardrails
 presidio-analyzer
