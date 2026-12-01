@@ -306,6 +306,7 @@ def sensor_webhook(request):
         'patient_id': target['patient_id'],
         'highest_severity': highest_severity,
         'notification': notif_result,
+        'ml_prediction': ml_prediction,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
 
