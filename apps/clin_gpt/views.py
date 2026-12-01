@@ -520,6 +520,25 @@ def analyze_demo(request):
         "any clinical action is taken. This system is not intended to replace clinical judgment."
     )
 
+
+def run_ml_risk_prediction(vitals: dict):
+    """
+    Runs Normalization -> FAISS -> XGBoost on one vitals dict.
+    Returns the ML prediction dict, or None if anything fails,
+    so a model problem never breaks the live endpoint.
+    """
+    try:
+        from .services.feature_normalization_service import FeatureNormalizationService
+        from .services.faiss_retrieval_service import FAISSRetrievalService
+        from .services.ml_risk_prediction_service import MLRiskPredictionService
+
+        norm = FeatureNormalizationService.normalize(vitals)
+        neighbors = FAISSRetrievalService.search(norm["vector"], k=5)
+        return MLRiskPredictionService.predict(norm["vector"], neighbors)
+    except Exception as e:
+        logger.error(f"ML risk prediction failed: {str(e)}")
+        return None
+
     return Response({
         'success': True,
         'data': analysis,
