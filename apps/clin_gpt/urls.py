@@ -7,6 +7,7 @@ from . import rule_engine_test_view
 
 urlpatterns = [
     path('clin-gpt/analyze/', views.analyze_patient, name='analyze_patient'),
+    path('clin-gpt/analyze-patient/<int:patient_id>/', views.analyze_patient_by_id, name='analyze_patient_by_id'),
     path('clin-gpt/emr-analysis/', views.analyze_emr, name='analyze_emr'),
 
     # TEMPORARY — Postman testing for Validation -> Rule Engine.
