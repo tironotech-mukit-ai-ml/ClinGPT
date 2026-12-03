@@ -185,7 +185,6 @@ def analyze_patient(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-
 @api_view(['POST'])
 def register_device_token(request):
     """
@@ -212,7 +211,6 @@ def register_device_token(request):
         'success': True,
         'message': 'Device registered' if created else 'Device token updated'
     }, status=status.HTTP_200_OK)
-
 
 
 @api_view(['POST'])
@@ -278,6 +276,8 @@ def sensor_webhook(request):
     highest_severity = rule_result.get('highest_severity', 'none')
 
     logger.info(f"[Webhook] device_id={device_id} highest_severity={highest_severity} alerts={rule_result.get('alert_count')}")
+
+    # STEP: ML risk prediction (Normalization -> FAISS -> XGBoost)
     ml_input = dict(rule_engine_input)
     ml_input['temperature_f'] = patient_data.get('temperature')
     ml_prediction = run_ml_risk_prediction(ml_input)
@@ -300,6 +300,7 @@ def sensor_webhook(request):
                 clear_stale_token(target['user_id'])
         except Exception as e:
             logger.error(f"[Webhook] Failed to send notification: {str(e)}")
+
     return Response({
         'success': True,
         'device_id': device_id,
@@ -309,6 +310,7 @@ def sensor_webhook(request):
         'ml_prediction': ml_prediction,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
+
 
 def check_rate_limit(request) -> bool:
     """
@@ -485,7 +487,6 @@ def analyze_emr(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-
 @api_view(['GET'])
 def analyze_demo(request):
     """
@@ -525,6 +526,12 @@ def analyze_demo(request):
         "any clinical action is taken. This system is not intended to replace clinical judgment."
     )
 
+    return Response({
+        'success': True,
+        'data': analysis,
+        'timestamp': datetime.now().isoformat()
+    }, status=status.HTTP_200_OK)
+
 
 def run_ml_risk_prediction(vitals: dict):
     """
@@ -543,9 +550,3 @@ def run_ml_risk_prediction(vitals: dict):
     except Exception as e:
         logger.error(f"ML risk prediction failed: {str(e)}")
         return None
-
-    return Response({
-        'success': True,
-        'data': analysis,
-        'timestamp': datetime.now().isoformat()
-    }, status=status.HTTP_200_OK)
