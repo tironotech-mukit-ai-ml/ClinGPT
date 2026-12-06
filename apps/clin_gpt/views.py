@@ -277,12 +277,6 @@ def sensor_webhook(request):
 
     logger.info(f"[Webhook] device_id={device_id} highest_severity={highest_severity} alerts={rule_result.get('alert_count')}")
 
-    # STEP: ML risk prediction (Normalization -> FAISS -> XGBoost)
-    ml_input = dict(rule_engine_input)
-    ml_input['temperature_f'] = patient_data.get('temperature')
-    ml_prediction = run_ml_risk_prediction(ml_input)
-    logger.info(f"[Webhook] ML prediction: {ml_prediction}")
-
     notif_result = None
     if highest_severity != 'none':
         from .services.notification_service import send_alert_to_token
@@ -307,7 +301,6 @@ def sensor_webhook(request):
         'patient_id': target['patient_id'],
         'highest_severity': highest_severity,
         'notification': notif_result,
-        'ml_prediction': ml_prediction,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
 
@@ -531,25 +524,6 @@ def analyze_demo(request):
         'data': analysis,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
-
-
-def run_ml_risk_prediction(vitals: dict):
-    """
-    Runs Normalization -> FAISS -> XGBoost on one vitals dict.
-    Returns the ML prediction dict, or None if anything fails,
-    so a model problem never breaks the live endpoint.
-    """
-    try:
-        from .services.feature_normalization_service import FeatureNormalizationService
-        from .services.faiss_retrieval_service import FAISSRetrievalService
-        from .services.ml_risk_prediction_service import MLRiskPredictionService
-
-        norm = FeatureNormalizationService.normalize(vitals)
-        neighbors = FAISSRetrievalService.search(norm["vector"], k=5)
-        return MLRiskPredictionService.predict(norm["vector"], neighbors)
-    except Exception as e:
-        logger.error(f"ML risk prediction failed: {str(e)}")
-        return None
 
 
 @api_view(['GET'])
