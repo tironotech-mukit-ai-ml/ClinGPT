@@ -111,11 +111,16 @@ def analyze_patient(request):
         logger.info(
             f"Rule Engine evaluation: highest_severity={highest_severity}, alerts={rule_result.get('alert_count')}")
 
+        alert_suggestion = None
         if highest_severity != 'none':
             try:
                 from .services.notification_service import send_critical_alert
+                from .services.alert_advice_service import generate_alert_advice
+
+                # One-line "what to do now" — LLM with a fixed fallback; never raises
+                alert_suggestion = generate_alert_advice(rule_result, patient_data)
                 notif_result = send_critical_alert(
-                    summary=f"Rule Engine alerts: {rule_result.get('alert_count')} triggered ({highest_severity}).",
+                    summary=alert_suggestion['text'],
                     risk_level=highest_severity,
                     patient_ref=str(patient_data.get('age', '')) + '-' + str(patient_data.get('gender', ''))
                 )
@@ -125,6 +130,9 @@ def analyze_patient(request):
 
         # Call OpenAI service (singleton pattern for better performance)
         analysis = openai_service.generate_clinical_analysis(patient_data)
+        if alert_suggestion:
+            analysis['alert_suggestion'] = alert_suggestion['text']
+
         # Add disclaimer
         analysis['disclaimer'] = (
             "This is an AI-generated recommendation for clinical decision support purposes only. "
@@ -278,13 +286,20 @@ def sensor_webhook(request):
     logger.info(f"[Webhook] device_id={device_id} highest_severity={highest_severity} alerts={rule_result.get('alert_count')}")
 
     notif_result = None
+    suggestion = None
     if highest_severity != 'none':
         from .services.notification_service import send_alert_to_token
         from .services.sensor_service import clear_stale_token
+        from .services.alert_advice_service import generate_alert_advice
+
+        # One-line "what to do now" — LLM with a fixed fallback; never raises
+        suggestion = generate_alert_advice(rule_result, patient_data)
+        logger.info(f"[Webhook] Alert suggestion ({suggestion['source']}): {suggestion['text']}")
+
         try:
             notif_result = send_alert_to_token(
                 fcm_token=target['fcm_token'],
-                summary=f"Rule Engine alerts: {rule_result.get('alert_count')} triggered ({highest_severity}).",
+                summary=suggestion['text'],
                 risk_level=highest_severity,
                 patient_ref=f"patient_id={target['patient_id']}"
             )
@@ -300,6 +315,7 @@ def sensor_webhook(request):
         'device_id': device_id,
         'patient_id': target['patient_id'],
         'highest_severity': highest_severity,
+        'suggestion': suggestion['text'] if suggestion else None,
         'notification': notif_result,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
