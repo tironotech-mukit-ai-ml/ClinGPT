@@ -112,14 +112,19 @@ def analyze_patient(request):
             f"Rule Engine evaluation: highest_severity={highest_severity}, alerts={rule_result.get('alert_count')}")
 
         alert_suggestion = None
+        notification_status = 'not_required'
+        notification_error = None
         if highest_severity != 'none':
+            notif_result = None
             try:
-                from .services.notification_service import send_critical_alert
+                from .services.notification_service import send_alert_to_token
                 from .services.alert_advice_service import generate_alert_advice
 
-                # One-line "what to do now" — LLM with a fixed fallback; never raises
+                # One-line "what to do now" ? LLM with a fixed fallback; never raises
                 alert_suggestion = generate_alert_advice(rule_result, patient_data)
-                notif_result = send_critical_alert(
+                # Send only to the device named in this request, never to all devices
+                notif_result = send_alert_to_token(
+                    fcm_token=request.data.get('fcm_token'),
                     summary=alert_suggestion['text'],
                     risk_level=highest_severity,
                     patient_ref=str(patient_data.get('age', '')) + '-' + str(patient_data.get('gender', ''))
@@ -127,6 +132,16 @@ def analyze_patient(request):
                 logger.info(f"Rule Engine alert push notification result: {notif_result}")
             except Exception as e:
                 logger.error(f"Failed to send Rule Engine alert notification: {str(e)}")
+                notification_error = type(e).__name__
+
+            if notif_result and notif_result.get('sent'):
+                notification_status = 'sent'
+            elif notif_result and notif_result.get('skipped'):
+                notification_status = 'skipped'
+            else:
+                notification_status = 'failed'
+                if notif_result:
+                    notification_error = notif_result.get('error')
 
         # Call OpenAI service (singleton pattern for better performance)
         analysis = openai_service.generate_clinical_analysis(patient_data)
@@ -152,6 +167,8 @@ def analyze_patient(request):
         return Response({
             'success': True,
             'data': analysis,
+            'notification_status': notification_status,
+            'notification_error': notification_error,
             'timestamp': datetime.now().isoformat()
         }, status=status.HTTP_200_OK)
 

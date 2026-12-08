@@ -80,3 +80,45 @@ class SensorWebhookStatusTests(FirebaseMockMixin, SimpleTestCase):
 
     def test_not_required_without_alert(self):
         self.assertEqual(self.post(severity='none')['notification_status'], 'not_required')
+
+class AnalyzePatientNotificationTests(FirebaseMockMixin, SimpleTestCase):
+    def post(self, token=None, severity='critical'):
+        payload = {
+            'age': 45, 'gender': 'Male', 'heart_rate': 155, 'spo2': 85, 'glucose': 140,
+            'blood_pressure_systolic': 140, 'blood_pressure_diastolic': 90,
+            'temperature': 98.6, 'cholesterol': 220, 'respiration_rate': 18,
+            'symptoms': 'Chest discomfort', 'medical_history': 'Hypertension',
+        }
+        if token is not None:
+            payload['fcm_token'] = token
+        with patch('apps.clin_gpt.services.rule_engine_service.RuleEngineService.evaluate',
+                   return_value={'highest_severity': severity, 'alert_count': 1}), \
+                patch('apps.clin_gpt.services.alert_advice_service.generate_alert_advice',
+                      return_value={'text': 'Seek care now.', 'source': 'fallback'}), \
+                patch('apps.clin_gpt.views.check_rate_limit', return_value=False), \
+                patch('apps.clin_gpt.views.get_openai_service') as openai_mock:
+            openai_mock.return_value.generate_clinical_analysis.return_value = {'risk_level': 'high'}
+            request = APIRequestFactory().post('/api/v1/clin-gpt/analyze/', payload, format='json')
+            response = views.analyze_patient(request)
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def test_never_broadcasts(self):
+        with patch.object(ns, 'send_critical_alert') as broadcast:
+            self.post(token='token')
+            self.post()
+        broadcast.assert_not_called()
+        self.mocks['messaging'].send_each_for_multicast.assert_not_called()
+        self.mocks['messaging'].send_multicast.assert_not_called()
+
+    def test_sends_only_to_request_token(self):
+        data = self.post(token='token')
+        self.assertEqual(data['notification_status'], 'sent')
+        self.assertIsNone(data['notification_error'])
+        self.assertEqual(self.mocks['messaging'].send.call_count, 1)
+        self.assertEqual(self.mocks['messaging'].Message.call_args.kwargs['token'], 'token')
+
+    def test_skipped_without_token(self):
+        data = self.post()
+        self.assertEqual(data['notification_status'], 'skipped')
+        self.mocks['messaging'].send.assert_not_called()
