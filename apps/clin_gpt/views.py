@@ -287,6 +287,8 @@ def sensor_webhook(request):
 
     notif_result = None
     suggestion = None
+    notification_status = 'not_required'
+    notification_error = None
     if highest_severity != 'none':
         from .services.notification_service import send_alert_to_token
         from .services.sensor_service import clear_stale_token
@@ -309,6 +311,17 @@ def sensor_webhook(request):
                 clear_stale_token(target['user_id'])
         except Exception as e:
             logger.error(f"[Webhook] Failed to send notification: {str(e)}")
+            notification_error = type(e).__name__
+
+        if notif_result and notif_result.get('sent'):
+            notification_status = 'sent'
+        elif notif_result and notif_result.get('skipped'):
+            notification_status = 'skipped'
+        else:
+            notification_status = 'failed'
+            if notif_result:
+                notification_error = notif_result.get('error')
+            logger.error(f"[Webhook] Notification failed for device_id={device_id}: {notification_error}")
 
     return Response({
         'success': True,
@@ -317,6 +330,8 @@ def sensor_webhook(request):
         'highest_severity': highest_severity,
         'suggestion': suggestion['text'] if suggestion else None,
         'notification': notif_result,
+        'notification_status': notification_status,
+        'notification_error': notification_error,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
 

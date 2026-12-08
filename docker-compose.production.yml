@@ -69,10 +69,12 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - DJANGO_SETTINGS_MODULE=config.settings
+      - FIREBASE_CREDENTIALS_PATH=/app/firebase-service-account.json
     volumes:
       - ./staticfiles:/app/staticfiles:Z
       - ./media:/app/media:Z
       - ./logs:/app/logs:Z
+      - ./firebase-service-account.json:/app/firebase-service-account.json:ro,Z
     ports:
       - "127.0.0.1:8001:8001"   # localhost-only
     depends_on:

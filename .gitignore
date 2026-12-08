@@ -71,10 +71,6 @@ firebase-service-account.json
 .env.production
 Dockerfile.production
 scripts/init_readonly_user.sql
-<<<<<<< HEAD
-=======
 # Local test and Firebase credentials
 body.json
 firebase-service-account.json
-e-service-account.json
->>>>>>> ea4f428 (Update ClinGPT pipeline, LLM reports and notifications)

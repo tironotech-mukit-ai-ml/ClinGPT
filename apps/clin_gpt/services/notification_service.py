@@ -22,6 +22,18 @@ def _get_firebase_app():
         _firebase_app = firebase_admin.initialize_app(cred)
     return _firebase_app
 
+def _firebase_init_error():
+    """Return None if Firebase is ready, otherwise a short error string."""
+    try:
+        _get_firebase_app()
+    except Exception as e:
+        # Only the OS reason or exception type, never anything from the file
+        reason = getattr(e, 'strerror', None) or type(e).__name__
+        error = f"firebase_init_failed: {reason}"
+        logger.error(error)
+        return error
+    return None
+
 
 def send_critical_alert(summary: str, risk_level: str, patient_ref: str = None):
     """
@@ -34,9 +46,12 @@ def send_critical_alert(summary: str, risk_level: str, patient_ref: str = None):
     """
     from apps.clin_gpt.models import DeviceToken
 
-    _get_firebase_app()
+    init_error = _firebase_init_error()
+    if init_error:
+        return {'sent': 0, 'failed': 1, 'error': init_error}
 
     tokens = list(DeviceToken.objects.values_list('token', flat=True))
+
     if not tokens:
         logger.warning("No registered device tokens — critical alert not sent to any device")
         return {'sent': 0, 'failed': 0}
@@ -72,7 +87,9 @@ def send_alert_to_token(fcm_token: str, summary: str, risk_level: str, patient_r
         logger.warning("send_alert_to_token called with no token — skipping send")
         return {'sent': 0, 'failed': 0, 'skipped': True, 'reason': 'no_token'}
 
-    _get_firebase_app()
+    init_error = _firebase_init_error()
+    if init_error:
+        return {'sent': 0, 'failed': 1, 'error': init_error}
 
     title = "🚨 Critical Patient Alert" if risk_level == "critical" else "⚠️ Patient Alert (Warning)"
     body = summary[:150] if summary else f"Rule Engine flagged a {risk_level} alert."
