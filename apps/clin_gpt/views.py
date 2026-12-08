@@ -9,6 +9,8 @@ from .services.openai_service import get_openai_service
 from .services.emr_analysis_service import get_emr_analysis_service
 from datetime import datetime
 from django.core.cache import cache
+import functools
+import hmac
 import logging
 import traceback
 import openai
@@ -238,7 +240,31 @@ def register_device_token(request):
     }, status=status.HTTP_200_OK)
 
 
+def require_webhook_secret(view_func):
+    """
+    Require the X-Webhook-Secret header to match settings.WEBHOOK_SHARED_SECRET.
+
+    Fails closed: if the setting is empty or unset, every request is rejected.
+    A missing or wrong header gets the same generic 401. The header value and
+    the secret are never logged.
+    """
+    @functools.wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        from django.conf import settings
+
+        expected = (getattr(settings, 'WEBHOOK_SHARED_SECRET', '') or '').encode('utf-8')
+        provided = (request.headers.get('X-Webhook-Secret') or '').encode('utf-8')
+        if not expected or not hmac.compare_digest(provided, expected):
+            return Response({
+                'success': False,
+                'message': 'Unauthorized'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
 @api_view(['POST'])
+@require_webhook_secret
 def sensor_webhook(request):
     """
     Webhook called by Laravel whenever a new sensor reading is inserted.

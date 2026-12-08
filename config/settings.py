@@ -195,6 +195,10 @@ OPENAI_TIMEOUT = int(os.getenv('OPENAI_TIMEOUT', '30'))  # Request timeout in se
 LARAVEL_API_URL = os.getenv('LARAVEL_API_URL', 'http://localhost:80')
 LARAVEL_API_KEY = os.getenv('LARAVEL_API_KEY')
 
+# Shared secret the sensor webhook requires in the X-Webhook-Secret header.
+# Empty or unset = the webhook rejects every request (fail closed).
+WEBHOOK_SHARED_SECRET = os.getenv('WEBHOOK_SHARED_SECRET', '').strip()
+
 # Cache Configuration
 CACHE_BACKEND = os.getenv('CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache')
 CACHE_LOCATION = os.getenv('CACHE_LOCATION', 'inteam-ai-cache')
