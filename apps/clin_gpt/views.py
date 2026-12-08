@@ -267,21 +267,33 @@ def require_webhook_secret(view_func):
 @require_webhook_secret
 def sensor_webhook(request):
     """
-    Webhook called by Laravel whenever a new sensor reading is inserted.
+    Webhook called whenever a new sensor reading arrives from the Rex API.
 
     Endpoint: POST /api/v1/clin-gpt/sensor-webhook/
+    Header:   X-Webhook-Secret: <shared secret>  (401 if missing or wrong)
 
-    Request Body:
+    Request Body (device_id is required; every vital is optional, so a
+    partial reading such as only heart_rate is accepted):
     {
         "device_id": "9090",
+        "fcm_token": "<device push token>",
+        "patient_id": 123,
         "heart_rate": 155,
         "spo2": 97,
+        "respiratory_rate": 18,
         "temperature_f": 98.6,
         "systolic_bp": 140,
         "diastolic_bp": 90
     }
+
+    Vitals that are missing, null or "" are ignored. A wrong type
+    (e.g. "abc") returns 400. An out-of-range value is dropped and listed
+    in "ignored_fields", and the other vitals are still evaluated. A request
+    with no heart_rate, spo2, respiratory_rate or blood pressure returns
+    400 "No vitals provided". temperature_f is accepted but does not
+    trigger alerts.
     """
-    from .services.sensor_service import normalize_sensor_payload
+    from .services.sensor_service import normalize_sensor_payload, validate_vitals
     from .services.rule_engine_service import RuleEngineService
 
     device_id = request.data.get('device_id')
@@ -295,18 +307,38 @@ def sensor_webhook(request):
     fcm_token = request.data.get('fcm_token')
     patient_id = request.data.get('patient_id')
 
-    # Normalize raw sensor fields into pipeline vitals format
-    patient_data = normalize_sensor_payload(request.data)
+    # Normalize raw sensor fields (missing / null / "" vitals are left out),
+    # then validate each vital on its own.
+    clean, ignored, invalid = validate_vitals(
+        normalize_sensor_payload(request.data)
+    )
 
-    # Validate through the existing serializer (partial data is fine — all fields optional)
-    serializer = PatientVitalsSerializer(data=patient_data)
-    if not serializer.is_valid():
+    # Wrong type (e.g. "abc"): reject the request and name the field
+    if invalid:
         return Response({
             'success': False,
-            'errors': serializer.errors
+            'message': 'Invalid vital value',
+            'errors': invalid,
+            'ignored_fields': ignored
         }, status=status.HTTP_400_BAD_REQUEST)
 
-    patient_data = serializer.validated_data
+    # Out-of-range values (sensor glitches) are dropped, not fatal
+    if ignored:
+        logger.warning(f"[Webhook] device_id={device_id} ignored out-of-range fields: {ignored}")
+
+    # Nothing we monitor is left (temperature alone does not count)
+    monitored = (
+        'heart_rate', 'spo2', 'respiration_rate',
+        'blood_pressure_systolic', 'blood_pressure_diastolic',
+    )
+    if not any(name in clean for name in monitored):
+        return Response({
+            'success': False,
+            'message': 'No vitals provided',
+            'ignored_fields': ignored
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    patient_data = clean
 
     # STEP: Rule Engine check (deterministic thresholds) — runs BEFORE the LLM
     rule_engine_input = {
@@ -366,6 +398,7 @@ def sensor_webhook(request):
         'notification': notif_result,
         'notification_status': notification_status,
         'notification_error': notification_error,
+        'ignored_fields': ignored,
         'timestamp': datetime.now().isoformat()
     }, status=status.HTTP_200_OK)
 
