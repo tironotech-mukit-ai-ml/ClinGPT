@@ -42,16 +42,13 @@ class NotificationServiceTests(FirebaseMockMixin, SimpleTestCase):
 
 class SensorWebhookStatusTests(FirebaseMockMixin, SimpleTestCase):
     def post(self, severity='critical', token='token'):
-        target = {'patient_id': 1, 'user_id': 1, 'fcm_token': token}
-        with patch('apps.clin_gpt.services.sensor_service.get_alert_target',
-                   return_value=target), \
-             patch('apps.clin_gpt.services.rule_engine_service.RuleEngineService.evaluate',
+        with patch('apps.clin_gpt.services.rule_engine_service.RuleEngineService.evaluate',
                    return_value={'highest_severity': severity, 'alert_count': 1}), \
-             patch('apps.clin_gpt.services.alert_advice_service.generate_alert_advice',
-                   return_value={'text': 'Seek care now.', 'source': 'fallback'}):
+                patch('apps.clin_gpt.services.alert_advice_service.generate_alert_advice',
+                      return_value={'text': 'Seek care now.', 'source': 'fallback'}):
             request = APIRequestFactory().post(
                 '/api/v1/clin-gpt/sensor-webhook/',
-                {'device_id': '9090', 'heart_rate': 155, 'spo2': 97,
+                {'device_id': '9090', 'fcm_token': token, 'heart_rate': 155, 'spo2': 97,
                  'temperature_f': 98.6, 'systolic_bp': 140, 'diastolic_bp': 90},
                 format='json')
             response = views.sensor_webhook(request)
@@ -61,6 +58,8 @@ class SensorWebhookStatusTests(FirebaseMockMixin, SimpleTestCase):
     def test_sent(self):
         data = self.post()
         self.assertEqual(data['notification_status'], 'sent')
+        # The token from the request is the one Firebase receives
+        self.assertEqual(self.mocks['messaging'].Message.call_args.kwargs['token'], 'token')
         self.assertIsNone(data['notification_error'])
 
     def test_failed_when_credentials_missing(self):

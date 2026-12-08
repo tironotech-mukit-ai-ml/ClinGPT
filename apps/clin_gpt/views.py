@@ -238,7 +238,7 @@ def sensor_webhook(request):
         "diastolic_bp": 90
     }
     """
-    from .services.sensor_service import get_alert_target, normalize_sensor_payload
+    from .services.sensor_service import normalize_sensor_payload
     from .services.rule_engine_service import RuleEngineService
 
     device_id = request.data.get('device_id')
@@ -248,14 +248,9 @@ def sensor_webhook(request):
             'message': 'device_id is required'
         }, status=status.HTTP_400_BAD_REQUEST)
 
-    # Resolve which patient/token this device belongs to
-    target = get_alert_target(device_id)
-    if not target:
-        logger.warning(f"No patient/device mapping found for device_id={device_id}")
-        return Response({
-            'success': False,
-            'message': f'No patient mapping found for device_id={device_id}'
-        }, status=status.HTTP_404_NOT_FOUND)
+    # The mobile team sends the token with the vitals, so no database lookup
+    fcm_token = request.data.get('fcm_token')
+    patient_id = request.data.get('patient_id')
 
     # Normalize raw sensor fields into pipeline vitals format
     patient_data = normalize_sensor_payload(request.data)
@@ -291,7 +286,6 @@ def sensor_webhook(request):
     notification_error = None
     if highest_severity != 'none':
         from .services.notification_service import send_alert_to_token
-        from .services.sensor_service import clear_stale_token
         from .services.alert_advice_service import generate_alert_advice
 
         # One-line "what to do now" — LLM with a fixed fallback; never raises
@@ -300,15 +294,12 @@ def sensor_webhook(request):
 
         try:
             notif_result = send_alert_to_token(
-                fcm_token=target['fcm_token'],
+                fcm_token=fcm_token,
                 summary=suggestion['text'],
                 risk_level=highest_severity,
-                patient_ref=f"patient_id={target['patient_id']}"
+                patient_ref=f"patient_id={patient_id}" if patient_id else None
             )
             logger.info(f"[Webhook] Notification result: {notif_result}")
-
-            if notif_result.get('stale_token'):
-                clear_stale_token(target['user_id'])
         except Exception as e:
             logger.error(f"[Webhook] Failed to send notification: {str(e)}")
             notification_error = type(e).__name__
@@ -326,7 +317,7 @@ def sensor_webhook(request):
     return Response({
         'success': True,
         'device_id': device_id,
-        'patient_id': target['patient_id'],
+        'patient_id': patient_id,
         'highest_severity': highest_severity,
         'suggestion': suggestion['text'] if suggestion else None,
         'notification': notif_result,
