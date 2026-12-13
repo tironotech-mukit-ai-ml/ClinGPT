@@ -5,10 +5,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from .services.openai_service import get_openai_service
+from .auth import require_webhook_secret
 from datetime import datetime
 from django.core.cache import cache
-import functools
-import hmac
 import logging
 import traceback
 import openai
@@ -18,27 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 
-def require_webhook_secret(view_func):
-    """
-    Require the X-Webhook-Secret header to match settings.WEBHOOK_SHARED_SECRET.
-
-    Fails closed: if the setting is empty or unset, every request is rejected.
-    A missing or wrong header gets the same generic 401. The header value and
-    the secret are never logged.
-    """
-    @functools.wraps(view_func)
-    def wrapper(request, *args, **kwargs):
-        from django.conf import settings
-
-        expected = (getattr(settings, 'WEBHOOK_SHARED_SECRET', '') or '').encode('utf-8')
-        provided = (request.headers.get('X-Webhook-Secret') or '').encode('utf-8')
-        if not expected or not hmac.compare_digest(provided, expected):
-            return Response({
-                'success': False,
-                'message': 'Unauthorized'
-            }, status=status.HTTP_401_UNAUTHORIZED)
-        return view_func(request, *args, **kwargs)
-    return wrapper
 
 
 @api_view(['POST'])
@@ -183,8 +161,8 @@ def sensor_webhook(request):
 
 
 
-
 @api_view(['GET'])
+@require_webhook_secret
 def analyze_patient_by_id(request, patient_id):
     """
     Generate the full LLM vitals report for one patient, looked up by ID.
