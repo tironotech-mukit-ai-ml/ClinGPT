@@ -58,6 +58,19 @@ jobs:
           python scripts/install_spacy.py || python -m spacy download en_core_web_lg
           echo "Spacy model downloaded successfully"
 
+      - name: Run unit tests
+        env:
+          OPENAI_API_KEY: test-openai-key-for-ci
+          DJANGO_SETTINGS_MODULE: config.settings
+          DEBUG: True
+          SECRET_KEY: test-secret-key-for-ci
+          DATABASE_URL: sqlite:///db_test.sqlite3
+          REDIS_URL: redis://localhost:6379/0
+          VITALS_DB_ENGINE: django.db.backends.dummy
+          LARAVEL_DB_ENGINE: django.db.backends.dummy
+        run: |
+          python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth
+
       - name: Run Django migrations
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
