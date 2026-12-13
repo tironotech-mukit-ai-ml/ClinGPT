@@ -144,134 +144,38 @@ def test_health_check():
         return False
 
 
-def test_clinical_analysis():
-    """Test clinical analysis endpoint"""
-    print_section("TEST 3: Clinical Analysis API")
-
-    # Sample patient data
-    patient_data = {
-        "age": 45,
-        "gender": "Male",
-        "weight": 75,
-        "height": 175,
-        "heart_rate": 95,
-        "spo2": 97,
-        "glucose": 140,
-        "blood_pressure_systolic": 140,
-        "blood_pressure_diastolic": 90,
-        "temperature": 98.6,
-        "cholesterol": 220,
-        "respiration_rate": 18,
-        "symptoms": "Chest discomfort, shortness of breath",
-        "medical_history": "Hypertension, Type 2 Diabetes"
-    }
-
-    print("\nSending patient data:")
-    print(json.dumps(patient_data, indent=2))
+def test_analysis_requires_secret():
+    """analyze-patient must reject a request without the secret header"""
+    print_section("TEST 3: LLM Report Requires Secret")
 
     try:
-        response = requests.post(
-            f"{BASE_URL}/api/v1/clin-gpt/analyze/",
-            json=patient_data,
-            timeout=120
-        )
-
+        response = requests.get(f"{BASE_URL}/api/v1/clin-gpt/analyze-patient/1/", timeout=30)
         print(f"\nStatus Code: {response.status_code}")
-
-        if response.status_code == 200:
-            result = response.json()
-
-            if result.get('success'):
-                data = result['data']
-
-                print("\n📊 AI Analysis Results:")
-                print(f"📝 Summary: {data.get('summary', 'N/A')}")
-                
-                concerns = data.get('concerns', [])
-                if concerns:
-                    print(f"\n⚠️  Concerns:")
-                    for concern in concerns:
-                        print(f"   - {concern}")
-
-                recommendations = data.get('recommendations', [])
-                if recommendations:
-                    print(f"\n💊 Recommendations:")
-                    for rec in recommendations:
-                        print(f"   - {rec}")
-
-                print(f"\n🎯 Risk Level: {data.get('risk_level', 'N/A').upper()}")
-                print(f"✨ Confidence: {data.get('confidence', 'N/A').upper()}")
-                print(f"🤖 Model: {data.get('model', 'N/A')}")
-                print(f"💾 Cached: {data.get('cached', False)}")
-
-                if data.get('usage'):
-                    usage = data['usage']
-                    total_tokens = usage.get('total_tokens', 0)
-                    cost = (usage.get('prompt_tokens', 0) * 0.01 / 1000) + \
-                           (usage.get('completion_tokens', 0) * 0.03 / 1000)
-                    print(f"💰 Cost: ${cost:.4f} USD ({total_tokens} tokens)")
-
-                print_success("Clinical analysis endpoint working correctly")
-                return True
-            else:
-                print_error(f"AI returned error: {result.get('message')}")
-                return False
-        else:
-            print_error(f"HTTP Error: {response.status_code}")
-            print(response.text)
-            return False
-
-    except requests.exceptions.Timeout:
-        print_error("Request timeout (AI taking too long)")
-        print_info("Check if you have a valid OpenAI API key in .env")
-        return False
-
-    except requests.exceptions.ConnectionError:
-        print_error("Could not connect to Django server")
-        print_info("Make sure Django server is running: python manage.py runserver 8001")
-        return False
-
-    except Exception as e:
-        print_error(f"Error: {str(e)}")
-        return False
-
-
-def test_input_validation():
-    """Test input validation endpoint"""
-    print_section("TEST 4: Input Validation")
-
-    # Invalid data (systolic < diastolic)
-    invalid_data = {
-        "blood_pressure_systolic": 80,
-        "blood_pressure_diastolic": 120  # Invalid!
-    }
-
-    print("\nSending invalid data (systolic < diastolic):")
-    print(json.dumps(invalid_data, indent=2))
-
-    try:
-        response = requests.post(
-            f"{BASE_URL}/api/v1/clin-gpt/analyze/",
-            json=invalid_data,
-            timeout=30
-        )
-
-        print(f"\nStatus Code: {response.status_code}")
-
-        if response.status_code == 400:
-            result = response.json()
-            print(f"\nValidation error (expected):")
-            print(json.dumps(result, indent=2))
-            print_success("Input validation working correctly (rejected invalid data)")
+        if response.status_code == 401:
+            print_success("Request without the secret was rejected")
             return True
-        else:
-            print_error("Input validation failed (should have rejected invalid data)")
-            return False
-
+        print_error(f"Expected 401, got {response.status_code}")
+        return False
     except Exception as e:
         print_error(f"Error: {str(e)}")
         return False
 
+
+def test_webhook_requires_secret():
+    """sensor-webhook must reject a request without the secret header"""
+    print_section("TEST 4: Sensor Webhook Requires Secret")
+
+    try:
+        response = requests.post(f"{BASE_URL}/api/v1/clin-gpt/sensor-webhook/", json={}, timeout=30)
+        print(f"\nStatus Code: {response.status_code}")
+        if response.status_code == 401:
+            print_success("Request without the secret was rejected")
+            return True
+        print_error(f"Expected 401, got {response.status_code}")
+        return False
+    except Exception as e:
+        print_error(f"Error: {str(e)}")
+        return False
 
 # ==================== Main ====================
 
@@ -289,8 +193,8 @@ def main():
     results.append(("Django Health Check", health_check_result))
 
     if health_check_result:
-        results.append(("Clinical Analysis API", test_clinical_analysis()))
-        results.append(("Input Validation", test_input_validation()))
+        results.append(("LLM Report Requires Secret", test_analysis_requires_secret()))
+        results.append(("Webhook Requires Secret", test_webhook_requires_secret()))
 
     # Print summary
     print_section("TEST SUMMARY")
