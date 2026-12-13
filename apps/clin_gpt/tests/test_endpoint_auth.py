@@ -46,3 +46,5 @@ class AnalyzePatientAuthTests(SimpleTestCase):
         self.assertEqual(response.status_code, 404)
         self.patients.filter.assert_called_once_with(external_patient_ref='1')
         self.openai.assert_not_called()
+    def test_ci_gate_proof_deliberate_failure(self):
+        self.assertEqual(1, 2, 'deliberate failure to prove CI blocks bad changes')
