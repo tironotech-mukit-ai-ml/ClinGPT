@@ -37,9 +37,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH"
 
 # Install runtime dependencies
+# libmariadb3 provides libmariadb.so.3, needed by the compiled mysqlclient (MySQLdb) module
 RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-client \
     curl \
+    libmariadb3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy virtual environment from builder
