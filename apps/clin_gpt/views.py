@@ -14,7 +14,6 @@ import hmac
 import logging
 import traceback
 import openai
-from .models import DeviceToken
 
 logger = logging.getLogger(__name__)
 
@@ -212,32 +211,7 @@ def analyze_patient(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-@api_view(['POST'])
-def register_device_token(request):
-    """
-    Register a mobile device's FCM token for push notifications.
 
-    Endpoint: POST /api/v1/clin-gpt/register-device/
-    Request Body: { "token": "<fcm_device_token>", "label": "demo phone" }
-    """
-    token = request.data.get('token')
-    label = request.data.get('label', '')
-
-    if not token:
-        return Response({
-            'success': False,
-            'message': 'token is required'
-        }, status=status.HTTP_400_BAD_REQUEST)
-
-    device, created = DeviceToken.objects.update_or_create(
-        token=token,
-        defaults={'label': label}
-    )
-
-    return Response({
-        'success': True,
-        'message': 'Device registered' if created else 'Device token updated'
-    }, status=status.HTTP_200_OK)
 
 
 def require_webhook_secret(view_func):

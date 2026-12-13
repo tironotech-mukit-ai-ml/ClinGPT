@@ -35,46 +35,6 @@ def _firebase_init_error():
     return None
 
 
-def send_critical_alert(summary: str, risk_level: str, patient_ref: str = None):
-    """
-    Send a push notification to all registered device tokens.
-
-    Args:
-        summary: Short clinical summary to show in the notification body
-        risk_level: e.g. 'critical'
-        patient_ref: optional patient identifier for context
-    """
-    from apps.clin_gpt.models import DeviceToken
-
-    init_error = _firebase_init_error()
-    if init_error:
-        return {'sent': 0, 'failed': 1, 'error': init_error}
-
-    tokens = list(DeviceToken.objects.values_list('token', flat=True))
-
-    if not tokens:
-        logger.warning("No registered device tokens — critical alert not sent to any device")
-        return {'sent': 0, 'failed': 0}
-
-    title = "🚨 Critical Patient Alert" if risk_level == "critical" else "⚠️ Patient Alert (Warning)"
-    body = summary[:150] if summary else f"Rule Engine flagged a {risk_level} alert."
-    
-    message = messaging.MulticastMessage(
-        notification=messaging.Notification(title=title, body=body),
-        data={
-            'risk_level': risk_level,
-            'patient_ref': patient_ref or '',
-        },
-        tokens=tokens,
-    )
-
-    try:
-        response = messaging.send_each_for_multicast(message)
-        logger.info(f"Push notification sent: {response.success_count} succeeded, {response.failure_count} failed")
-        return {'sent': response.success_count, 'failed': response.failure_count}
-    except Exception as e:
-        logger.error(f"Failed to send push notification: {str(e)}")
-        return {'sent': 0, 'failed': len(tokens), 'error': str(e)}
 
 
 

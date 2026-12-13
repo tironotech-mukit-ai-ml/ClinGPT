@@ -105,10 +105,8 @@ class AnalyzePatientNotificationTests(FirebaseMockMixin, SimpleTestCase):
         return response.data
 
     def test_never_broadcasts(self):
-        with patch.object(ns, 'send_critical_alert') as broadcast:
-            self.post(token='token')
-            self.post()
-        broadcast.assert_not_called()
+        self.post(token='token')
+        self.post()
         self.mocks['messaging'].send_each_for_multicast.assert_not_called()
         self.mocks['messaging'].send_multicast.assert_not_called()
 
