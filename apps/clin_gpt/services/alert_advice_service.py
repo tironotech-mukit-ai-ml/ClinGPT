@@ -142,15 +142,62 @@ def _build_user_prompt(alerts: list, vitals: dict) -> str:
 
 
 def _clean(text: str):
-    """Reduce model output to one short line, or None if unusable."""
+    """Trim spaces and wrapping quotes. Never cuts or drops any of the text."""
     if not text:
         return None
-    line = text.strip().splitlines()[0].strip().strip('"\'`').strip()
-    line = re.sub(r"\s+", " ", line)
-    if len(line) < 10:
+    line = text.strip().strip('"\'`').strip()
+    line = re.sub(r"[ \t]+", " ", line)
+    return line or None
+
+
+MIN_ADVICE_CHARS = 10
+MAX_ADVICE_WORDS = 25
+
+# (reason, pattern): text matching any of these is rejected.
+BLOCKED_PATTERNS = (
+    ("digits", r"\d"),
+    ("medication_or_dose", r"\b(medications?|medicines?|meds|drugs?|pills?|"
+     r"tablets?|capsules?|doses?|dosage|inhalers?|injections?|aspirin|"
+     r"insulin|nitroglycerin|paracetamol|ibuprofen)\b"),
+    ("medication_or_dose", r"\b(use|take|increase) (your |the |extra )?oxygen\b"),
+    ("diagnosis", r"\b(diagnos\w*|heart attack|stroke|arrhythmia|tachycardia|"
+     r"bradycardia|hypertension|hypotension|hypoxia|hypoxemia|asthma|disease|"
+     r"disorder|infection|failure)\b"),
+    ("ai_or_system_wording", r"\b(ai|system|rules?|model|algorithm)\b"),
+)
+
+# A critical sentence must contain every one of these.
+CRITICAL_REQUIRED_PATTERNS = (r"\bcall\b", r"\bemergency services\b")
+
+
+def _rejection_reason(line: str, severity: str):
+    """Return why the text is not allowed, or None if it is acceptable."""
+    if "\n" in line or "\r" in line:
+        return "more_than_one_line"
+    if len(line) < MIN_ADVICE_CHARS:
+        return "too_short"
+    if len(line) > MAX_ADVICE_CHARS or len(line.split()) > MAX_ADVICE_WORDS:
+        return "too_long"
+    if re.search(r"[.!?]\s+\S", line):
+        return "more_than_one_sentence"
+    if any(ch.isalpha() and not ch.isascii() for ch in line):
+        return "not_english"
+    for reason, pattern in BLOCKED_PATTERNS:
+        if re.search(pattern, line, re.IGNORECASE):
+            return reason
+    if severity == "critical" and not all(
+        re.search(p, line, re.IGNORECASE) for p in CRITICAL_REQUIRED_PATTERNS
+    ):
+        return "critical_without_call_for_help"
+    return None
+
+
+def _guard(line, severity: str):
+    """Return the accepted text or None. Logs only the reason, never the text."""
+    reason = "empty" if not line else _rejection_reason(line, severity)
+    if reason:
+        logger.warning(f"Alert advice rejected ({reason}), using fallback")
         return None
-    if len(line) > MAX_ADVICE_CHARS:
-        line = line[:MAX_ADVICE_CHARS].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return line
 
 
@@ -181,9 +228,8 @@ def generate_alert_advice(rule_result: dict, vitals: dict) -> dict:
             reasoning_effort=settings.ALERT_ADVICE_REASONING_EFFORT,
             temperature=settings.ALERT_ADVICE_TEMPERATURE,
         )
-        text = _clean(response.choices[0].message.content)
+        text = _guard(_clean(response.choices[0].message.content), severity)
         if not text:
-            logger.warning("Alert advice: LLM returned unusable text, using fallback")
             return _fallback(severity)
 
         cache.set(key, text, ADVICE_CACHE_SECONDS)

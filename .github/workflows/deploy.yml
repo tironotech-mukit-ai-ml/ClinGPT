@@ -69,8 +69,7 @@ jobs:
           VITALS_DB_ENGINE: django.db.backends.dummy
           LARAVEL_DB_ENGINE: django.db.backends.dummy
         run: |
-          python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth
-
+          python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth apps.clin_gpt.tests.test_alert_advice
       - name: Run Django migrations
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
