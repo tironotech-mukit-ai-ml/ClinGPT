@@ -1,5 +1,5 @@
 """Tests for the one-line alert suggestion and the push wording. No database, no network."""
-
+import hashlib
 from unittest.mock import MagicMock, patch
 
 from django.conf import settings
@@ -154,3 +154,34 @@ class PushWordingTests(SimpleTestCase):
 
     def test_body_is_never_longer_than_150(self):
         self.assertEqual(len(self._send("x" * 400, "warning")["body"]), 150)
+
+
+# SHA-256 of everything that shapes the alert text. See PromptChangeGuardTests.
+EXPECTED_SETTINGS_HASH = "a210ff4092a4dc01a5e0db8b33d43f858febf8780ee74447b7ae289e5ea17a00"
+
+def alert_advice_settings_hash() -> str:
+    parts = [
+        advice._SYSTEM_PROMPT,
+        advice.FALLBACK_ADVICE["critical"],
+        advice.FALLBACK_ADVICE["warning"],
+        advice.MIN_ADVICE_CHARS,
+        advice.MAX_ADVICE_CHARS,
+        advice.MAX_ADVICE_WORDS,
+        advice.BLOCKED_PATTERNS,
+        advice.CRITICAL_REQUIRED_PATTERNS,
+        settings.ALERT_ADVICE_MODEL,
+        settings.ALERT_ADVICE_REASONING_EFFORT,
+        settings.ALERT_ADVICE_TEMPERATURE,
+    ]
+    return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()
+
+
+class PromptChangeGuardTests(SimpleTestCase):
+
+    def test_alert_advice_settings_unchanged(self):
+        self.assertEqual(
+            alert_advice_settings_hash(),
+            EXPECTED_SETTINGS_HASH,
+            "alert advice settings changed: re-run the sample script (Step 4), "
+            "then update this hash",
+        )
