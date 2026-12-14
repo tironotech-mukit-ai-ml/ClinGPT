@@ -180,6 +180,21 @@ jobs:
       name: production
     
     steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Copy compose file and init script to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USERNAME }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
+          source: "docker-compose.production.yml,scripts/init_pgvector.sql"
+          target: ${{ secrets.PROJECT_PATH }}
+          overwrite: true
+
       - name: Deploy to server via SSH
         uses: appleboy/ssh-action@v1.2.0        # ✅ upgraded
         with:
@@ -214,7 +229,9 @@ jobs:
 
             echo "Updating IMAGE_TAG in .env.production"
             sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${IMAGE_SHA}/" .env.production
-
+ 
+            echo "Validating docker-compose.production.yml before stopping anything"
+            docker compose -f docker-compose.production.yml config -q
             echo "Stopping existing containers"
             docker compose -f docker-compose.production.yml down 2>/dev/null || true
 

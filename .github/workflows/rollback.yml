@@ -41,6 +41,8 @@ jobs:
             echo "🔖 Tagging as :latest for compose"
             docker tag "${IMAGE_REPO}:${IMAGE_TAG}" "${IMAGE_REPO}:latest"
 
+            echo "Validating docker-compose.production.yml before stopping anything"
+            docker compose -f docker-compose.production.yml config -q
             echo "Stopping and removing old containers"
             docker compose -f docker-compose.production.yml down || true
 
