@@ -51,8 +51,11 @@ def send_alert_to_token(fcm_token: str, summary: str, risk_level: str, patient_r
     if init_error:
         return {'sent': 0, 'failed': 1, 'error': init_error}
 
-    title = "🚨 Critical Patient Alert" if risk_level == "critical" else "⚠️ Patient Alert (Warning)"
-    body = summary[:150] if summary else f"Rule Engine flagged a {risk_level} alert."
+    from .alert_advice_service import FALLBACK_ADVICE
+
+    # The push goes to the patient's own phone, so the wording says "your".
+    title = "🚨 Your reading is critical" if risk_level == "critical" else "⚠️ Your reading needs attention"
+    body = summary[:150] if summary else FALLBACK_ADVICE.get(risk_level, FALLBACK_ADVICE["warning"])
 
     message = messaging.Message(
         notification=messaging.Notification(title=title, body=body),
