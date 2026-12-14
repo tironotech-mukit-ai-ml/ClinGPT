@@ -191,6 +191,11 @@ OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
 OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
 OPENAI_TIMEOUT = int(os.getenv('OPENAI_TIMEOUT', '30'))  # Request timeout in seconds
 
+# One-line alert suggestion. The model is pinned here, separately from OPENAI_MODEL.
+# Do not set ALERT_ADVICE_MODEL in .env.production.
+ALERT_ADVICE_MODEL = os.getenv('ALERT_ADVICE_MODEL') or 'gpt-5.6-luna'
+ALERT_ADVICE_REASONING_EFFORT = 'none'
+ALERT_ADVICE_TEMPERATURE = 0.2
 # Laravel Integration
 LARAVEL_API_URL = os.getenv('LARAVEL_API_URL', 'http://localhost:80')
 LARAVEL_API_KEY = os.getenv('LARAVEL_API_KEY')
