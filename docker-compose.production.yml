@@ -7,21 +7,19 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
+    # POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD come from env_file above.
+    # Do not redeclare them as ${VAR} here: compose fills those from the shell, not from env_file, and an empty value overrides the real one.
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
     volumes:
       - postgres_data:/var/lib/postgresql/data:Z
       - ./scripts/init_pgvector.sql:/docker-entrypoint-initdb.d/01_init_pgvector.sql:Z
-      - ./scripts/init_readonly_user.sql:/docker-entrypoint-initdb.d/02_readonly_user.sql:Z
     ports:
       - "127.0.0.1:5433:5432"   # localhost-only
     networks:
       - django_ai_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
       interval: 10s
       timeout: 5s
       retries: 5
