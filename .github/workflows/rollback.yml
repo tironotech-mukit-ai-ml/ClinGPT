@@ -25,7 +25,7 @@ jobs:
             set -euo pipefail
             cd ${{ secrets.PROJECT_PATH }}
 
-            IMAGE_REPO="ghcr.io/${{ github.repository }}"
+            IMAGE_REPO="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
             IMAGE_TAG="${{ github.event.inputs.tag }}"
 
             echo "🔄 Rolling back to image: ${IMAGE_REPO}:${IMAGE_TAG}"
@@ -40,6 +40,9 @@ jobs:
 
             echo "🔖 Tagging as :latest for compose"
             docker tag "${IMAGE_REPO}:${IMAGE_TAG}" "${IMAGE_REPO}:latest"
+            
+            echo "Tagging it as inteam-ai-service:latest (the image name docker-compose.production.yml runs)"
+            docker tag "${IMAGE_REPO}:${IMAGE_TAG}" "inteam-ai-service:latest"
 
             echo "Validating docker-compose.production.yml before stopping anything"
             docker compose -f docker-compose.production.yml config -q
