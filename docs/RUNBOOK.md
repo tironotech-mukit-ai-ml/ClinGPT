@@ -14,6 +14,7 @@ Operations guide for the ClinGPT service on server2. It is written for the perso
 - [Troubleshooting](#troubleshooting)
 - [The alert suggestion model](#the-alert-suggestion-model)
 - [Rebuilding the server from scratch](#rebuilding-the-server-from-scratch)
+- [Candidates for later cleanup](#candidates-for-later-cleanup)
 
 ## Quick reference
 
@@ -512,3 +513,16 @@ The fixed fallback sentences (a suggestion equal to one of these means the fallb
 1. Push to `master`, or re-run the latest `CI/CD Pipeline` run. CI copies the compose file, pulls the image and starts the containers.
 2. A new server starts with an **empty database**: Django creates the tables on start. The patients and readings that `analyze-patient` needs come from the Rex team's feed. The CI deployment does not back up the database, so decide who backs up the Postgres volume `clingpt_postgres_data` if the data matters.
 3. Run the checks in "Health" and the live checks from `docs/API.md` (a critical reading for the test phone, a request without the secret returning 401, `GET /health/` returning 200).
+
+
+## Candidates for later cleanup
+
+These were found during the Phase 7 dead-code review and deliberately left in place. Search the code again before removing any of them.
+
+| Item | What was found |
+|------|----------------|
+| `get_categories()` in `apps/clin_gpt/services/rag_service.py` | No caller in the code. `docs/RAG_SYSTEM.md` shows it in an example. |
+| `reload()` in `faiss_retrieval_service.py` and `ml_risk_prediction_service.py` | No caller in the code. Kept in case it is useful by hand. |
+| Guideline retrieval (`retrieve_relevant_guidelines()` in `rag_service.py`) | No caller, so neither API endpoint uses RAG. |
+
+With `RAG_ENABLED=True` (the default), the embedding model still loads when the report service is first created, although nothing retrieves guidelines. The guideline management commands are still in the repo, and the CI `test` job runs `populate_guidelines`.
