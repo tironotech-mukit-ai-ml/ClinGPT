@@ -24,15 +24,13 @@
 A **HIPAA-compliant** clinical analysis service that intelligently combines:
 
 - **🛡️ PHI Guardrails**: Automatic detection and redaction of Protected Health Information using Microsoft Presidio
-- **📚 RAG System**: Evidence-based recommendations from 60+ clinical guidelines (AHA, ACC, ADA, IDSA, KDIGO, WHO)
+- **📚 Clinical Guidelines**: Stored with vector embeddings; not currently used by the API endpoints
 - **🧠 AI Analysis**: GPT-4 powered clinical insights with confidence scoring
-- **🔍 Vector Search**: Semantic similarity using pgvector in PostgreSQL
+- **🔍 Similar-Case Search**: FAISS search over historical cases, used by the patient report
 - **⚡ Performance**: Singleton pattern, Redis caching, optimized for production
 
 **Key Stats:**
 - **18+ PHI entity types** detected (names, SSN, phone, dates, locations, medical IDs)
-- **20 clinical guidelines** pre-loaded with vector embeddings
-- **384-dimensional** semantic search vectors
 - **3-stage** automated CI/CD pipeline with Docker deployment
 
 ## System Architecture
@@ -200,11 +198,8 @@ A normal reading returns `"notification_status": "not_required"` and sends no pu
 - HIPAA compliance features
 
 ### RAG (Clinical Guidelines)
-- 20 pre-loaded clinical guidelines
-- Vector embeddings (384 dimensions)
-- Semantic search using pgvector
-- Evidence-based recommendations
-- Sources: AHA, ACC, ADA, IDSA, KDIGO, etc.
+- Code and management commands for storing clinical guidelines with vector embeddings (pgvector)
+- Not used by either API endpoint at present
 
 ### AI Analysis
 - GPT-4 powered insights
@@ -278,7 +273,7 @@ RAG_TOP_K_RESULTS=5
 RAG_SIMILARITY_THRESHOLD=0.3  # 0.3 = balanced, 0.5 = strict, 0.2 = permissive
 ```
 
-**Note:** RAG uses a singleton pattern for optimal performance. The embedding model loads once on first request (~5 seconds) and is reused for all subsequent requests.
+**Note:** No endpoint currently retrieves guidelines. With `RAG_ENABLED=True`, the embedding model still loads when the report service is first created.
 
 ## Common Commands
 
