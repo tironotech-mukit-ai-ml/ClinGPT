@@ -326,6 +326,8 @@ docker logs --tail 100 inteam-ai-django | grep "OpenAI API Error"
 - Rotate the webhook secret **every 6 months**, and at once if it may have been exposed (pasted in a chat, ticket, log or screenshot) or if someone who knew it leaves.
 - Calendar reminder text: `Rotate the ClinGPT webhook secret - see docs/RUNBOOK.md, Secrets and rotation`.
 - Last rotation: not recorded. Write the date here after each rotation.
+- Handover decision (15 December 2026): the webhook secret was not rotated during the handover. The next rotation is due by 15 June 2027, or earlier if the secret may have been exposed.
+
 ## Health and logs
 
 ### Health
