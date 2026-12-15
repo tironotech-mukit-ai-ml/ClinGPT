@@ -10,7 +10,7 @@ The service has two authenticated endpoints and one open health check.
 |---|---|---|---|
 | POST | `/api/v1/clin-gpt/sensor-webhook/` | Send one sensor reading. If a monitored vital is abnormal, the service sends one push notification to the patient's phone. | `X-Webhook-Secret` |
 | GET | `/api/v1/clin-gpt/analyze-patient/<patient_id>/` | Get the full AI vitals report for one patient (latest stored reading). | `X-Webhook-Secret` |
-| GET | `/health/` | Liveness check. Returns HTTP 200 and JSON with `status`, `service`, `version` and `timestamp`. | none |
+| GET | `/health/` | Liveness check. Returns HTTP 200 and JSON with `status`, `service`, `version` and `timestamp`. Check it on the server (`http://localhost:8001/health/`): the public address does not forward it to ClinGPT. | none |
 
 Base URL pattern: `https://<HOST>`. Every example in this document uses the placeholder `<HOST>`. Ask the ClinGPT operator for the real host.
 
@@ -347,10 +347,10 @@ Expected: HTTP 200 with `"success": true` and the report in `data`, or HTTP 404 
 ### Health check
 
 ```powershell
-curl.exe -sS "$base/health/"
+# /health/ is not forwarded by the public address. On the server run: curl -fsS http://localhost:8001/health/
 ```
 
-Expected: `{"status": "healthy", ...}`. No secret is needed.
+Expected on the server: HTTP 200 with `{"status": "healthy", ...}` and no secret needed. The public address does not forward this path. To check that the public address reaches ClinGPT, call `analyze-patient` without the secret and expect HTTP 401.
 
 ### Same call with Invoke-RestMethod
 

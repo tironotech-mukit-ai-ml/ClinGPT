@@ -339,7 +339,7 @@ docker stats --no-stream inteam-ai-django inteam-ai-postgres inteam-ai-redis
 df -h .
 ```
 
-Healthy looks like this: all three containers `Up ... (healthy)`, `healthy restarts=0` (a growing restart count means the container keeps crashing), and a JSON answer with `"status": "healthy"`. From outside the server, `GET https://<HOST>/health/` must return HTTP 200 (no secret needed).
+Healthy looks like this: all three containers `Up ... (healthy)`, `healthy restarts=0` (a growing restart count means the container keeps crashing), and a JSON answer with `"status": "healthy"`. The public address does not forward `/health/` to ClinGPT (on 15 December 2026 it returned the EMR's 404 page), so check it on the server. From outside, `analyze-patient` without the secret should return HTTP 401, which shows that the public address reaches ClinGPT.
 
 ### What the logs contain
 
@@ -512,7 +512,7 @@ The fixed fallback sentences (a suggestion equal to one of these means the fallb
 
 1. Push to `master`, or re-run the latest `CI/CD Pipeline` run. CI copies the compose file, pulls the image and starts the containers.
 2. A new server starts with an **empty database**: Django creates the tables on start. The patients and readings that `analyze-patient` needs come from the Rex team's feed. The CI deployment does not back up the database, so decide who backs up the Postgres volume `clingpt_postgres_data` if the data matters.
-3. Run the checks in "Health" and the live checks from `docs/API.md` (a critical reading for the test phone, a request without the secret returning 401, `GET /health/` returning 200).
+3. Run the checks in "Health" and the live checks from `docs/API.md` (a critical reading for the test phone, a request without the secret returning 401, `GET http://localhost:8001/health/` on the server returning 200).
 
 
 ## Candidates for later cleanup
