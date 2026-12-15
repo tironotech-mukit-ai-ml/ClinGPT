@@ -29,7 +29,6 @@ help:
 	@echo "Testing Commands:"
 	@echo "  make test            - Run Django unit tests"
 	@echo "  make test-full       - Run comprehensive system tests"
-	@echo "  make test-api        - Test API endpoint"
 	@echo "  make health          - Check health endpoint"
 	@echo ""
 	@echo "Cleanup Commands:"
@@ -136,13 +135,6 @@ test-full:
 
 health:
 	@curl -s http://localhost:8001/health/ | python -m json.tool
-
-test-api:
-	@echo "Testing Clinical Analysis API..."
-	@curl -X POST http://localhost:8001/api/v1/clin-gpt/analyze/ \
-		-H "Content-Type: application/json" \
-		-d '{"age": 65, "gender": "Male", "symptoms": "chest pain", "medical_history": "hypertension"}' \
-		-s | python -m json.tool | head -30
 
 # ==================== Cleanup Commands ====================
 
