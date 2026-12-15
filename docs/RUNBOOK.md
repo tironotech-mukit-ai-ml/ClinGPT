@@ -241,6 +241,8 @@ Two cautions:
 
 Rules for all of them: never put a secret in git, a chat, a ticket, a log or a screenshot, and never type one on a command line (it is saved in the shell history). Show a value on screen only to copy it straight into a password manager.
 
+**Old test token in git history.** The commits `a9cec47` and `9af3e6f` contain an old hard-coded test FCM token (`TEST_FCM_TOKEN_OVERRIDE`), which is no longer in any current file. History was deliberately not rewritten, because a force-push to master would trigger a deploy and break every clone. A device registration token is useless without the Firebase credentials. Whether that test phone has refreshed or retired the token is not recorded. Add the date here when it is known.
+
 ### Rotating the webhook secret
 
 The service accepts exactly **one** secret value. From the moment the server restarts with the new value until a caller switches to it, that caller's requests get 401 and are lost. So rotate at a quiet time, agreed with the callers, and have them ready to switch within minutes.
