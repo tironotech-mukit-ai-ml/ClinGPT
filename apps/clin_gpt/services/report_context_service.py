@@ -35,8 +35,6 @@ Usage:
     prompt_text = ReportContextService.to_prompt_text(context)
 """
 
-import json
-
 
 class ReportContextService:
 

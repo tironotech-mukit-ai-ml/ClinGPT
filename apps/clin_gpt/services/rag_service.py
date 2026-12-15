@@ -6,8 +6,6 @@ Uses pgvector for semantic similarity search in clinical guidelines database
 from typing import List, Dict, Optional
 from sentence_transformers import SentenceTransformer
 from django.conf import settings
-from django.db.models import F
-from django.utils import timezone
 import logging
 import threading
 

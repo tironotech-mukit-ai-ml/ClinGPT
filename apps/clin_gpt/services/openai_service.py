@@ -4,19 +4,13 @@ with PHI detection/redaction. The report does not use RAG retrieval.
 """
 import openai
 from django.conf import settings
-from django.core.cache import cache
-import hashlib
 import json
 import logging
 import threading
 
 # Import Guardrails and RAG services
 from .phi_guardrail import get_phi_guardrail
-from apps.clin_gpt.services.report_context_service import ReportContextService
 from .rag_service import get_rag_service
-from apps.clin_gpt.services.validation_service import ValidationService
-from apps.clin_gpt.services.feature_normalization_service import FeatureNormalizationService
-from apps.clin_gpt.services.faiss_retrieval_service import FAISSRetrievalService
 logger = logging.getLogger(__name__)
 
 # Module-level singleton instance and lock

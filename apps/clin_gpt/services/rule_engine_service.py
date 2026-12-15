@@ -57,7 +57,6 @@ Usage:
 """
 
 import logging
-import math
 import statistics
 
 logger = logging.getLogger(__name__)
