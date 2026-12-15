@@ -9,6 +9,8 @@ Complete documentation for the InTEAM AI clinical decision support service.
 ```
 docs/
 ├── INDEX.md (this file)            - Documentation navigation
+├── API.md                          - API contract: sensor-webhook, analyze-patient
+├── RUNBOOK.md                      - Operations: deploy, rollback, secrets, logs
 ├── DEPLOYMENT.md                   - Production deployment with CI/CD
 ├── DEVELOPMENT.md                  - Local development setup
 ├── DOCKER_GUIDE.md                 - Docker configuration & commands
@@ -25,8 +27,13 @@ docs/
 ### For New Developers
 1. **[DEVELOPMENT_GUIDE.md](DEVELOPMENT.md)** - Set up local environment
 2. **[DOCKER_GUIDE.md](DOCKER.md)** - Understand Docker setup
-3. **Test locally** - Run `./run_tests.sh`
+3. **Test locally** - Run the unit tests (see [DEVELOPMENT_GUIDE.md](DEVELOPMENT.md#testing))
 
+### For API Callers (Rex, mobile, Laravel, test teams)
+1. **[API.md](API.md)** - The contract for `sensor-webhook` and `analyze-patient`
+
+### For Operations (day-to-day)
+1. **[RUNBOOK.md](RUNBOOK.md)** - Deploy, rollback, settings, secrets, logs, troubleshooting
 ### For DevOps / Deployment
 1. **[DEPLOYMENT_GUIDE.md](DEPLOYMENT.md)** - Production deployment
 2. **[CI-CD_GUIDE.md](CI_CD.md)** - Configure GitHub Actions
@@ -42,6 +49,30 @@ docs/
 ## 📖 Documentation Files
 
 ### Core Documentation
+
+#### [API.md](API.md)
+**API contract for the two endpoints**
+
+Topics covered:
+- Authentication with `X-Webhook-Secret`
+- `sensor-webhook`: fields, ranges, responses, `notification_status`
+- `analyze-patient`: report shape and errors
+- curl and PowerShell examples
+- Who sends what
+
+**When to read**: Before integrating a client (Rex, mobile, Laravel) or writing API tests
+
+#### [RUNBOOK.md](RUNBOOK.md)
+**Operations guide for the ClinGPT server**
+
+Topics covered:
+- Architecture and the files that exist only on the server
+- Deploy and rollback
+- Environment variables and secret rotation
+- Health, logs and failed pushes
+- Troubleshooting and the server rebuild checklist
+
+**When to read**: When deploying, changing a setting, rotating a secret or fixing an incident
 
 #### [DEPLOYMENT_GUIDE.md](DEPLOYMENT.md)
 **Production deployment guide with automated CI/CD**
@@ -163,36 +194,30 @@ Topics covered:
 ### Running Tests
 
 ```bash
-# Quick validation (no OpenAI cost)
-./run_tests.sh minimal
+# Unit tests (no OpenAI cost, no Docker needed). These are the tests CI runs.
+export VITALS_DB_ENGINE=django.db.backends.dummy LARAVEL_DB_ENGINE=django.db.backends.dummy
+python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth apps.clin_gpt.tests.test_alert_advice
 
-# Full test suite (~$0.01)
-./run_tests.sh all
+# Integration script against a running server (CI runs it too)
+python test_clin_gpt.py
 
-# Comprehensive tests (~$0.13)
+# Smoke tests against the local Docker stack (no OpenAI cost)
 python test_full_system.py
 ```
 
 See: [DEVELOPMENT_GUIDE.md](DEVELOPMENT.md#testing)
 
 ---
-
 ### Deploying to Production
 
 ```bash
-# Automated (recommended)
-git push origin main  # Triggers CI/CD
-
-# Manual
-ssh user@server
-cd /srv/apps/django-app1
-./deploy.sh
+# Automated: a push to master runs the CI/CD pipeline
+git push origin master
 ```
 
-See: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#deployment-flow)
+To undo a deploy, run the **Emergency Rollback** workflow in GitHub Actions. See [RUNBOOK.md](RUNBOOK.md#deploy-and-rollback) and [DEPLOYMENT_GUIDE.md](DEPLOYMENT.md#deployment-flow).
 
 ---
-
 ### Managing Containers
 
 ```bash
@@ -237,32 +262,15 @@ See: [DEPLOYMENT_GUIDE.md](DEPLOYMENT.md#database-maintenance)
 
 ### High-Level Overview
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                    CLIENT (Laravel EMR)                    │
-└──────────────────────┬─────────────────────────────────────┘
-                       │ HTTP POST /api/v1/clin-gpt/analyze/
-                       ↓
-┌────────────────────────────────────────────────────────────┐
-│                  DJANGO AI SERVICE (port 8001)             │
-├────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │ PHI          │  │ RAG          │  │ OpenAI           │  │
-│  │ Guardrail    │  │ Service      │  │ Integration      │  │
-│  │ (Spacy NER)  │  │ (pgvector)   │  │ (GPT-4 Turbo)    │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-└──────────┬─────────────────┬───────────────────┬───────────┘
-           │                 │                   │
-           ↓                 ↓                   ↓
-┌──────────────────┐ ┌──────────────────┐ ┌────────────────┐
-│ PostgreSQL+      │ │ Redis            │ │ OpenAI API     │
-│ pgvector         │ │ Cache/Celery     │ │ (External)     │
-│ (port 5433)      │ │ (port 6379)      │ │                │
-└──────────────────┘ └──────────────────┘ └────────────────┘
-```
+Two callers use one service. Every request is checked for the `X-Webhook-Secret` header first.
+
+- **Rex API** sends sensor readings: `POST /api/v1/clin-gpt/sensor-webhook/`. An abnormal reading makes the service send one push notification through Firebase Cloud Messaging to the `fcm_token` in the request.
+- **Laravel EMR** asks for a patient report: `GET /api/v1/clin-gpt/analyze-patient/<patient_id>/`. The service reads the patient's latest stored reading from PostgreSQL and builds the report with OpenAI.
+- The service runs as three containers (Django on port 8001, PostgreSQL with pgvector on 5433, Redis on 6379), all bound to localhost.
+
+See the request flows in the [README](../README.md#core-request-flow), the contract in [API.md](API.md) and the server layout in [RUNBOOK.md](RUNBOOK.md#architecture).
 
 ---
-
 ## 🔐 Security & Compliance
 
 ### PHI Protection
@@ -300,34 +308,34 @@ See: [DEPLOYMENT_GUIDE.md](DEPLOYMENT.md#monitoring--maintenance)
 
 ## 🧪 Testing Guide
 
-### Test Layers
+### Test Types
 
-| Test Suite | OpenAI Calls | Cost | Purpose |
-|------------|--------------|------|---------|
-| Layer 1 (Infrastructure) | 0 | $0.00 | Docker, DB, Models |
-| Layer 2 (Application) | 0 | $0.00 | PHI, RAG, Django |
-| Layer 3 (Integration) | 1 | $0.01 | Full API test |
-| **Minimal Suite** | 0 | $0.00 | Quick validation |
-| **Full Suite (run_tests.sh)** | 1 | $0.01 | All layers |
-| **Comprehensive (test_full_system.py)** | 13 | $0.13 | All scenarios |
+| Test | Needs | What it checks |
+|------|-------|----------------|
+| Unit tests (`manage.py test ...`) | Python only (no Docker, no OpenAI) | The two endpoints, authentication, notifications and the alert suggestion. CI runs these. |
+| `test_clin_gpt.py` | A running server on `localhost:8001` and `OPENAI_API_KEY` | Health check, OpenAI connectivity and the two endpoints. CI runs this too. |
+| `test_scripts/` layers 1 to 3 and `test_full_system.py` | The local Docker stack running | Containers, database, models, health check and the API. |
 
 ### Running Tests
 
 ```bash
-# Minimal (recommended for quick checks)
-./run_tests.sh minimal
+# Unit tests (set the two dummy engines first)
+export VITALS_DB_ENGINE=django.db.backends.dummy LARAVEL_DB_ENGINE=django.db.backends.dummy
+python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth apps.clin_gpt.tests.test_alert_advice
 
-# Full test suite (recommended before deployment)
-./run_tests.sh all
+# Integration script (the server must be running)
+python test_clin_gpt.py
 
-# Comprehensive (for thorough validation)
+# Smoke tests against the Docker stack (each layer runs on its own)
+bash test_scripts/test_layer1_infrastructure.sh
+bash test_scripts/test_layer2_application.sh
+bash test_scripts/test_layer3_integration.sh
 python test_full_system.py
 ```
 
 See: [DEVELOPMENT_GUIDE.md](DEVELOPMENT.md#testing)
 
 ---
-
 ## 🆘 Getting Help
 
 ### Documentation Not Clear?
