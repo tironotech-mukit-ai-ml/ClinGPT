@@ -28,7 +28,6 @@ help:
 	@echo ""
 	@echo "Testing Commands:"
 	@echo "  make test            - Run Django unit tests"
-	@echo "  make test-full       - Run comprehensive system tests"
 	@echo "  make health          - Check health endpoint"
 	@echo ""
 	@echo "Cleanup Commands:"
@@ -126,12 +125,6 @@ db-status:
 
 test:
 	docker-compose exec -T django python manage.py test
-
-test-full:
-test-full:
-	@echo "$(COLOR_CYAN)Running comprehensive system tests...$(COLOR_RESET)"
-	@echo "$(COLOR_YELLOW)Note: This test is READ-ONLY and safe for production$(COLOR_RESET)"
-	python test_full_system.py
 
 health:
 	@curl -s http://localhost:8001/health/ | python -m json.tool
