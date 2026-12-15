@@ -9,6 +9,8 @@
 | Guide | Description |
 |-------|-------------|
 | **[INDEX](docs/INDEX.md)** | 📖 Start here - Complete navigation |
+| **[API](docs/API.md)** | API contract: sensor-webhook and analyze-patient |
+| **[RUNBOOK](docs/RUNBOOK.md)** | Operations: deploy, rollback, secrets, logs, troubleshooting |
 | **[DEPLOYMENT_GUIDE](docs/DEPLOYMENT.md)** | 🚀 Production deployment with CI/CD |
 | **[DEVELOPMENT_GUIDE](docs/DEVELOPMENT.md)** | 💻 Local development setup |
 | **[DOCKER_GUIDE](docs/DOCKER.md)** | 🐳 Container management |
@@ -37,188 +39,57 @@ A **HIPAA-compliant** clinical analysis service that intelligently combines:
 
 ### Core Request Flow
 
+Two requests reach the service. Both are checked for the `X-Webhook-Secret` header first.
+
+**1. Sensor webhook (alerts)** - called by the Rex API for each new sensor reading:
+
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│                     Clinical Analysis Pipeline                       │
-└──────────────────────────────────────────────────────────────────────┘
-
-┌─────────────┐
-│   Laravel   │  1. POST /api/v1/clin-gpt/analyze/
-┌─────────────┐  ───────────────────────────────┐
-│  EMR System │                                 │
-└─────────────┘                                 ▼
-  │                            ┌─────────────────────────┐
-  │                            │   Django REST API       │
-  │                            │   (Port 8001)           │
-  │                            └──────────┬──────────────┘
-  │                                       │
-  │    ┌──────────────────────────────────┼──────────────────────────────┐
-  │    │                                   ▼                             │
-  │    │        ┌──────────────────────────────────────────────┐         │
-  │    │        │  OpenAI Service (Main Orchestrator)          │         │
-  │    │        └──────────┬───────────────────────────┬───────┘         │
-  │    │                   │                           │                 │
-  │    │  ┌────────────────▼─────────────┐   ┌────────▼───────────────┐  │
-  │    │  │  STEP 1: Input Guardrails    │   │  STEP 2: RAG Retrieval │  │
-  │    │  │  ─────────────────────────── │   │  ───────────────────── │  │
-  │    │  │  PHI Guardrail Service       │   │  RAG Service           │  │
-  │    │  │  • Detect PHI entities       │   │  • Generate embedding  │  │
-  │    │  │  • Redact sensitive data     │   │  • Vector similarity   │  │
-  │    │  │  • Log detections            │   │  • Retrieve top-5      │  │
-  │    │  │                              │   │                        │  │
-  │    │  │  Technology:                 │   │  Technology:           │  │
-  │    │  │  • Microsoft Presidio        │   │  • Sentence Transf.    │  │
-  │    │  │  • Spacy NER (en_core_web_lg)│   │  • pgvector search     │  │
-  │    │  └───────────────┬──────────────┘   └────────┬───────────────┘  │
-  │    │                  │                            │                 │
-  │    │                  └────────────┬───────────────┘                 │
-  │    │                               ▼                                 │
-  │    │                  ┌─────────────────────────┐                    │
-  │    │                  │  STEP 3: Build Prompt   │                    │
-  │    │                  │  • Safe patient data    │                    │
-  │    │                  │  • Clinical guidelines  │                    │
-  │    │                  │  • Context & history    │                    │
-  │    │                  └────────────┬────────────┘                    │
-  │    │                               ▼                                 │
-  │    │                  ┌─────────────────────────┐                    │
-  │    │                  │  STEP 4: OpenAI API     │                    │
-  │    │                  │  • GPT-4 Turbo          │                    │
-  │    │                  │  • Temp: 0.3            │                    │
-  │    │                  │  • Max tokens: 1000     │                    │
-  │    │                  │  • Timeout: 60s         │                    │
-  │    │                  └────────────┬────────────┘                    │
-  │    │                               ▼                                 │
-  │    │                  ┌─────────────────────────┐                    │
-  │    │                  │  STEP 5: Output Guard   │                    │
-  │    │                  │  • Scan for PHI leaks   │                    │
-  │    │                  │  • Audit logging        │                    │
-  │    │                  │  • Return sanitized     │                    │
-  │    │                  └────────────┬────────────┘                    │
-  │    │                               ▼                                 │
-  │    │                  ┌─────────────────────────┐                    │
-  │    │                  │  STEP 6: Cache Result   │                    │
-  │    │                  │  • 1-minute TTL         │                    │
-  │    │                  │  • Redis storage        │                    │
-  │    │                  └────────────┴────────────┘                    │
-  │    └─────────────────────────────────────────────────────────────────┘
-  │                                   │
-  ▼                                   ▼
-┌───────────────┐            ┌──────────────────────────────┐
-│ MySQL Database│            │  Response JSON               │
-│ (Laravel EMR) │            │  • summary                   │
-└───────────────┘            │  • concerns                  │
-                             │  • Recommendations           │
-                             │  • Risk level                │
-                             │  • Confidence                │
-                             │  • Sources (with relevance)  │
-                             │  • Guardrails statistics     │
-                             │  • RAG enabled status        │
-                             └──────────────────────────────┘
-
-┌────────────────────────────────────────────────────────────────────────┐
-│                      Supporting Infrastructure                         │
-└────────────────────────────────────────────────────────────────────────┘
-
-        ┌─────────────────────┐              ┌─────────────────┐
-        │  PostgreSQL 16      │              │   Redis 7       │
-        │  + pgvector         │              │                 │
-        │                     │              │                 │
-        │  Models:            │              │  Usage:         │
-        │  • ClinicalGuideline│              │  • Response     │
-        │  • PHIDetectionLog  │              │    caching      │
-        │                     │              │  • Session      │
-        │  Port: 5433         │              │    management   │
-        │  (localhost-only)   │              │                 │
-        └─────────────────────┘              └─────────────────┘
+Rex API
+  |  POST /api/v1/clin-gpt/sensor-webhook/   (device_id, vitals, fcm_token)
+  v
+Check secret -> validate vitals -> Rule Engine (fixed thresholds)
+  |
+  +-- nothing abnormal --> 200, notification_status = not_required
+  |
+  +-- alert --> one-line suggestion for the patient (language model, fixed fallback sentence)
+                -> one push notification (Firebase Cloud Messaging) to the fcm_token in the request
+                -> 200 with notification_status = sent / failed / skipped
 ```
+
+**2. Patient report** - called by the Laravel EMR:
+
+```
+Laravel EMR
+  |  GET /api/v1/clin-gpt/analyze-patient/<patient_id>/
+  v
+Check secret -> find the patient and the latest reading (PostgreSQL: patients, vital_readings)
+  -> cached report for this reading? return it (cached for 1 hour)
+  -> validation -> Rule Engine -> normalization -> similar cases (FAISS) -> risk model
+  -> report context -> language model report (PHI guardrails on input and output)
+  -> 200 with the report
+```
+
+The webhook does not store readings. The patient and reading data used by the report is written to the ClinGPT database by the Rex team's data feed.
+
+### Supporting Infrastructure
+
+- **PostgreSQL 16 + pgvector** (port 5433, localhost only): tables `patients`, `vital_readings`, `clinical_guidelines`, `phi_detection_logs`.
+- **Redis 7** (port 6379, localhost only): the container runs, but the cache is kept in each worker's memory unless `CACHE_BACKEND` is set.
+- **OpenAI** (alert suggestion and patient report) and **Firebase Cloud Messaging** (push) are called from the service.
 
 ### Production Deployment Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     Internet (Port 80/443)                      │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-                ┌─────────────────────────┐
-                │  Apache Web Server      │
-                │  (80/443)               │
-                │  server1.inteamhealth   │
-                │                         │
-                │  • SSL/TLS termination  │
-                │  • Reverse proxy        │
-                └────────────┬────────────┘
-                             │
-             ┌───────────────┴────────────────┐
-             │                                │
-             ▼                                ▼
-    ┌─────────────────┐          ┌──────────────────────────┐
-    │  Laravel EMR    │  HTTP    │  Django AI Service       │
-    │  (Main App)     │◄────────►│  (Docker Container)      │
-    │                 │  API     │                          │
-    │  Port: 8000     │          │  Port: 8001              │
-    │  • Patient mgmt │          │  • Clinical analysis     │
-    │  • EHR features │          │  • PHI protection        │
-    │  • User auth    │          │  • AI recommendations    │
-    └────────┬────────┘          └────────┬─────────────────┘
-             │                            │
-             ▼                            │
-    ┌─────────────────┐                   │
-    │  MySQL Database │                   │
-    │  (Remote)       │                   │
-    │                 │                   │
-    │  • Patient data │         ┌─────────┴───────┐
-    │  • EMR records  │         │                 │
-    └─────────────────┘         ▼                 ▼
-                    ┌─────────────────┐  ┌─────────────┐
-                    │  PostgreSQL 16  │  │  Redis 7    │
-                    │  + pgvector     │  │             │
-                    │  (Docker)       │  │  (Docker)   │
-                    │                 │  │             │
-                    │  Port: 5433     │  │  Port: 6379 │
-                    │  (localhost)    │  │ (localhost) │
-                    └─────────────────┘  └─────────────┘
+The service runs as three Docker containers (`inteam-ai-django` on port 8001, `inteam-ai-postgres`, `inteam-ai-redis`) on one server, all bound to `127.0.0.1`. A web server or proxy in front of it (not part of this repository) terminates TLS and forwards the public host name to port 8001. Laravel and the Rex API call ClinGPT; ClinGPT does not call them. Details, the files that exist only on the server, and the rebuild checklist are in [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-┌──────────────────────────────────────────────────────────────────┐
-│                     CI/CD Pipeline (GitHub Actions)              │
-└──────────────────────────────────────────────────────────────────┘
+### CI/CD Pipeline
 
-    ┌─────────────┐
-    │  Git Push   │
-    │  to main    │
-    └──────┬──────┘
-           │
-           ▼
-┌─────────────────────┐
-│  STAGE 1: TEST      │
-│  ─────────────────  │
-│  • Lint (flake8)    │
-│  • Download Spacy   │
-│  • Run migrations   │
-│  • Populate data    │
-│  • Integration tests│
-└──────┬──────────────┘
-       │ ✅ Pass
-       ▼
-┌─────────────────────────────┐
-│  STAGE 2: BUILD & PUSH      │
-│  ────────────────────────── │
-│  • Build Docker image       |
-│  • Push to ghcr.io          │
-│  • Tag: latest, SHA, short  │
-└──────┬──────────────────────┘
-       │ ✅ Success
-       ▼
-┌─────────────────────────────┐
-│  STAGE 3: DEPLOY            │
-│  ────────────────────────── │
-│  • SSH to production server │
-│  • Pull image by SHA        │
-│  • docker-compose up        │
-│  • Health check (60s)       │
-│  • Rollback on failure      │
-└─────────────────────────────┘
-```
+A push to `master` runs three jobs from `.github/workflows/deploy.yml`:
+
+1. **test** - flake8, unit tests, migrations and the integration script. A pull request runs only this job.
+2. **build-and-push** - builds the Docker image and pushes it to GitHub Container Registry (tags: `latest`, full SHA, short SHA).
+3. **deploy** - copies `docker-compose.production.yml` to the server, pulls the image by SHA, validates the compose file, restarts the containers and waits up to 60 seconds for `/health/`.
+
+There is no automatic rollback. To go back to an earlier version, run the **Emergency Rollback** workflow in GitHub Actions with the commit SHA (see [docs/RUNBOOK.md](docs/RUNBOOK.md)).
 
 ## Quick Start
 
@@ -285,16 +156,19 @@ docker-compose restart django
 ```
 
 ### 4. Test API
+
+Set `WEBHOOK_SHARED_SECRET` in `.env`, restart the `django` service, then:
+
 ```bash
-curl -X POST http://localhost:8001/api/v1/clin-gpt/analyze/ \
+curl http://localhost:8001/health/
+
+curl -X POST http://localhost:8001/api/v1/clin-gpt/sensor-webhook/ \
   -H "Content-Type: application/json" \
-  -d '{
-    "age": 65,
-    "gender": "Male",
-    "symptoms": "chest pain radiating to left arm",
-    "medical_history": "hypertension"
-  }'
+  -H "X-Webhook-Secret: <WEBHOOK_SHARED_SECRET>" \
+  -d '{"device_id": "test-1", "heart_rate": 72}'
 ```
+
+A normal reading returns `"notification_status": "not_required"` and sends no push. More examples (including Windows PowerShell) are in [docs/API.md](docs/API.md).
 
 ## Services
 
@@ -314,7 +188,7 @@ curl -X POST http://localhost:8001/api/v1/clin-gpt/analyze/ \
 | PostgreSQL | 5433 (localhost) | Optimized database | PostgreSQL 16 + pgvector, 256MB shared buffers |
 | Redis | 6379 (localhost) | Persistent cache | Redis 7 with AOF + RDB |
 
-**Note:** Production ports are bound to `127.0.0.1` (localhost-only) for security. Access via Apache reverse proxy.
+**Note:** Production ports are bound to `127.0.0.1` (localhost-only) for security. Access is through the reverse proxy in front of the service (see docs/RUNBOOK.md).
 
 ## Key Features
 
@@ -341,51 +215,40 @@ curl -X POST http://localhost:8001/api/v1/clin-gpt/analyze/ \
 
 ## API Endpoints
 
-### Health Check
-```bash
-GET /health/
-```
+The service has an open health check and two endpoints that need the header `X-Webhook-Secret` (the value of `WEBHOOK_SHARED_SECRET`). Without it they return HTTP 401. The complete contract (fields, ranges, responses, errors, examples) is in [docs/API.md](docs/API.md).
 
-### Clinical Analysis
-```bash
-POST /api/v1/clin-gpt/analyze/
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/health/` | Liveness check (no secret needed) |
+| POST | `/api/v1/clin-gpt/sensor-webhook/` | One sensor reading. If a monitored vital is abnormal, sends one push notification to the `fcm_token` in the request. |
+| GET | `/api/v1/clin-gpt/analyze-patient/<patient_id>/` | Full AI vitals report for one patient, from the latest stored reading. Called by the Laravel EMR. |
+
+### Sensor webhook
+
+```
+POST /api/v1/clin-gpt/sensor-webhook/
 Content-Type: application/json
+X-Webhook-Secret: <WEBHOOK_SHARED_SECRET>
 
-{
-  "age": 65,
-  "gender": "Male",
-  "symptoms": "chest pain",
-  "medical_history": "hypertension",
-  "current_medications": "lisinopril",
-  "allergies": "none"
-}
+{"device_id": "9090", "fcm_token": "<FCM_TOKEN>", "patient_id": 123, "heart_rate": 170}
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "summary": "Clinical summary...",
-    "concerns": ["Concern 1", "Concern 2"],
-    "recommendations": ["Recommendation 1"],
-    "risk_level": "high|medium|low",
-    "confidence": "high|medium|low",
-    "sources": [{"title": "...", "source": "AHA", "relevance": 0.85}],
-    "guardrails": {
-      "enabled": true,
-      "input_phi_detected": 0,
-      "output_phi_detected": 2,
-      "phi_types_detected": ["DATE_TIME"]
-    },
-    "rag_enabled": true
-  }
-}
+Only `device_id` is required; every vital is optional. The response has `success`, `device_id`, `patient_id`, `highest_severity`, `suggestion`, `notification`, `notification_status`, `notification_error`, `ignored_fields` and `timestamp`. HTTP 200 does not mean the push arrived: check `notification_status`.
+
+### Patient report
+
 ```
+GET /api/v1/clin-gpt/analyze-patient/<patient_id>/
+X-Webhook-Secret: <WEBHOOK_SHARED_SECRET>
+```
+
+Returns `{"success": true, "data": {...}}` with the report (`summary`, `concerns`, `recommendations`, `risk_level`, `confidence`) and the Rule Engine and risk-model results. Returns 404 when the patient or the patient's readings are not in the ClinGPT database.
 
 ## Environment Variables
 
 ```bash
+# Full list: .env.example. Server settings: docs/RUNBOOK.md
+
 # Django
 DEBUG=False
 SECRET_KEY=your-secret-key
@@ -393,7 +256,10 @@ ALLOWED_HOSTS=localhost,127.0.0.1,your-domain.com
 
 # OpenAI
 OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4-turbo-preview
+OPENAI_MODEL=gpt-4o-mini
+
+# API authentication (both endpoints)
+WEBHOOK_SHARED_SECRET=<WEBHOOK_SHARED_SECRET>
 
 # Database (Docker)
 POSTGRES_DB=inteam_ai
@@ -559,13 +425,16 @@ CI=true python test_full_system.py
 
 ## Documentation
 
-- **[SERVER_SETUP.md](SERVER_SETUP.md)** - **New server setup guide** (start here for new deployments!)
-- [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) - Production deployment with Laravel integration
-- [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) - Local development setup
-- [DOCKER.md](DOCKER.md) - Docker configuration details
-- [CI-CD_GUIDE.md](CI-CD_GUIDE.md) - CI/CD pipeline and GitHub Actions
-- [RAG.md](RAG.md) - RAG system and vector search
-- [GUARDRAILS.md](GUARDRAILS.md) - PHI protection and compliance
+- [docs/INDEX.md](docs/INDEX.md) - Start here: index of all documentation
+- [docs/API.md](docs/API.md) - API contract for the two endpoints
+- [docs/RUNBOOK.md](docs/RUNBOOK.md) - Operations: deploy, rollback, secrets, logs, troubleshooting
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) - Production deployment with CI/CD
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) - Local development setup
+- [docs/DOCKER.md](docs/DOCKER.md) - Docker configuration details
+- [docs/CI_CD.md](docs/CI_CD.md) - CI/CD pipeline and GitHub Actions
+- [docs/RAG_SYSTEM.md](docs/RAG_SYSTEM.md) - RAG system and vector search
+- [docs/GUARDRAILS.md](docs/GUARDRAILS.md) - PHI protection and compliance
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) - Common issues and solutions
 
 ## Troubleshooting
 
