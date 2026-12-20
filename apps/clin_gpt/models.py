@@ -136,6 +136,37 @@ class VitalReading(models.Model):
         return f"Reading #{self.pk} for Patient #{self.patient_id} @ {self.recorded_at}"
 
 
+class DeviceWatchStatus(models.Model):
+    """
+    Last time a valid pulse reached the sensor-webhook for each device, plus the
+    FCM token the mobile app sent with it. Used by `manage.py check_missing_pulse`
+    ("Please wear the watch").
+    """
+    device_id = models.CharField(max_length=100, unique=True)
+    patient_id = models.CharField(max_length=100, blank=True, default="")
+    fcm_token = models.CharField(
+        max_length=1024, blank=True, default="",
+        help_text="Latest token sent by the mobile app. Cleared when FCM reports it stale.",
+    )
+    last_pulse_at = models.DateTimeField(
+        db_index=True,
+        help_text="Server time when the last valid heart_rate was received.",
+    )
+    last_wear_alert_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When 'Please wear the watch' was last sent. One alert per gap: "
+                   "no new alert until a newer pulse arrives.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "device_watch_status"
+        verbose_name = "Device Watch Status"
+        verbose_name_plural = "Device Watch Statuses"
+
+    def __str__(self):
+        return f"Device {self.device_id} last pulse @ {self.last_pulse_at}"
+
 
 class ClinicalGuideline(models.Model):
     title = models.CharField(max_length=500, help_text="Title or summary of the clinical guideline")
