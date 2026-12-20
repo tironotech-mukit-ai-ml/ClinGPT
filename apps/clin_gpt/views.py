@@ -69,6 +69,20 @@ def sensor_webhook(request):
         normalize_sensor_payload(request.data)
     )
 
+        # Remember the last valid pulse and the token, so the "Please wear the
+    # watch" job can tell when readings stop. A database error here must never
+    # block the alert path, so it is only logged.
+    try:
+        from .services import watch_monitor_service
+        watch_monitor_service.record_reading(
+            device_id=device_id,
+            fcm_token=fcm_token,
+            patient_id=patient_id,
+            has_pulse='heart_rate' in clean,
+        )
+    except Exception:
+        logger.exception(f"[Webhook] Could not record reading for device_id={device_id}")
+
     # Wrong type (e.g. "abc"): reject the request and name the field
     if invalid:
         return Response({
