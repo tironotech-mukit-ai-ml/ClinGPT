@@ -204,6 +204,14 @@ LARAVEL_API_KEY = os.getenv('LARAVEL_API_KEY')
 # Empty or unset = the webhook rejects every request (fail closed).
 WEBHOOK_SHARED_SECRET = os.getenv('WEBHOOK_SHARED_SECRET', '').strip()
 
+
+# "Please wear the watch" alert (manage.py check_missing_pulse).
+# Fires when no valid pulse has arrived for PULSE_MISSING_MINUTES + PULSE_GRACE_SECONDS.
+PULSE_MISSING_MINUTES = int(os.getenv('PULSE_MISSING_MINUTES', '5'))
+PULSE_GRACE_SECONDS = int(os.getenv('PULSE_GRACE_SECONDS', '60'))
+# Devices silent for longer than this are left alone.
+WEAR_ALERT_MAX_AGE_HOURS = int(os.getenv('WEAR_ALERT_MAX_AGE_HOURS', '24'))
+
 # Cache Configuration
 CACHE_BACKEND = os.getenv('CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache')
 CACHE_LOCATION = os.getenv('CACHE_LOCATION', 'inteam-ai-cache')
