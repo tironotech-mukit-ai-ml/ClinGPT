@@ -6,7 +6,7 @@ import os
 import logging
 
 import firebase_admin
-from firebase_admin import credentials, messaging
+from firebase_admin import credentials, exceptions, messaging
 
 logger = logging.getLogger(__name__)
 
@@ -110,8 +110,8 @@ def send_wear_watch_alert(fcm_token: str, patient_ref: str = None):
         response = messaging.send(message)
         logger.info(f"Wear-watch push sent, message_id={response}")
         return {'sent': 1, 'failed': 0, 'message_id': response}
-    except messaging.UnregisteredError:
-        logger.warning(f"FCM token is stale (NotRegistered): {fcm_token[:20]}...")
+    except (messaging.UnregisteredError, exceptions.InvalidArgumentError):
+        logger.warning(f"FCM token is stale or invalid: {fcm_token[:20]}...")
         return {'sent': 0, 'failed': 1, 'stale_token': True, 'error': 'NotRegistered'}
     except Exception as e:
         logger.error(f"Failed to send wear-watch push: {str(e)}")
