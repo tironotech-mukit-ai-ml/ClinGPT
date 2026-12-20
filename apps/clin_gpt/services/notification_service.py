@@ -76,3 +76,43 @@ def send_alert_to_token(fcm_token: str, summary: str, risk_level: str, patient_r
     except Exception as e:
         logger.error(f"Failed to send push notification to token: {str(e)}")
         return {'sent': 0, 'failed': 1, 'error': str(e)}
+
+
+
+def send_wear_watch_alert(fcm_token: str, patient_ref: str = None):
+    """
+    Tell the patient's phone that no pulse has arrived: "Please wear the watch."
+    The data payload carries alert_type='wear_watch' so the app can tell this
+    push apart from a vitals alert (which carries risk_level instead).
+    Returns the same result dict as send_alert_to_token.
+    """
+    if not fcm_token:
+        logger.warning("send_wear_watch_alert called with no token — skipping send")
+        return {'sent': 0, 'failed': 0, 'skipped': True, 'reason': 'no_token'}
+
+    init_error = _firebase_init_error()
+    if init_error:
+        return {'sent': 0, 'failed': 1, 'error': init_error}
+
+    message = messaging.Message(
+        notification=messaging.Notification(
+            title="⌚ Watch not detected",
+            body="Please wear the watch.",
+        ),
+        data={
+            'alert_type': 'wear_watch',
+            'patient_ref': patient_ref or '',
+        },
+        token=fcm_token,
+    )
+
+    try:
+        response = messaging.send(message)
+        logger.info(f"Wear-watch push sent, message_id={response}")
+        return {'sent': 1, 'failed': 0, 'message_id': response}
+    except messaging.UnregisteredError:
+        logger.warning(f"FCM token is stale (NotRegistered): {fcm_token[:20]}...")
+        return {'sent': 0, 'failed': 1, 'stale_token': True, 'error': 'NotRegistered'}
+    except Exception as e:
+        logger.error(f"Failed to send wear-watch push: {str(e)}")
+        return {'sent': 0, 'failed': 1, 'error': str(e)}
