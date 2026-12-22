@@ -107,7 +107,7 @@ class OpenAIService:
                     {"role": "user", "content": prompt}
                 ],
                 max_completion_tokens=4000,
-                reasoning_effort="low",
+                **({"reasoning_effort": "low"} if self.model.startswith(("gpt-5", "o")) else {}),
                 response_format={"type": "json_object"},
                 timeout=self.timeout
             )

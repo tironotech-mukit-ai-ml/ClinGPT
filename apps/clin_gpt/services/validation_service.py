@@ -56,7 +56,7 @@ VITAL_RANGES = {
 }
 
 # Fields that MUST be present in every payload
-REQUIRED_FIELDS = ["hr_bpm", "oxygen_spo2_pct"]
+REQUIRED_FIELDS = []
 
 # All optional vital fields — used for quality score calculation
 OPTIONAL_VITALS = [
@@ -111,8 +111,8 @@ class ValidationService:
 
         # ── 3. Type coercion + range validation for each vital ────────────
         vital_fields = {
-            "hr_bpm":               (int,   True),
-            "oxygen_spo2_pct":      (float, True),
+            "hr_bpm":               (int,   False),
+            "oxygen_spo2_pct":      (float, False),
             "glucose_mgdl":         (float, False),
             "cholesterol_mgdl":     (float, False),
             "respiratory_rate_bpm": (int,   False),
@@ -154,6 +154,19 @@ class ValidationService:
 
         if errors:
             return ValidationService._result(False, {}, errors, warnings, 0.0)
+
+        core_vitals = (
+            "hr_bpm", "oxygen_spo2_pct", "respiratory_rate_bpm",
+            "temperature_f", "glucose_mgdl", "cholesterol_mgdl",
+            "hemoglobin_gdl",
+        )
+        has_bp = "sbp_mmhg" in clean and "dbp_mmhg" in clean
+
+        if not has_bp and not any(f in clean for f in core_vitals):
+            return ValidationService._result(
+                False, {}, ["At least one vital is required."], warnings, 0.0
+            )
+
 
         # ── 4. DBP < SBP sanity check ─────────────────────────────────────
         if "sbp_mmhg" in clean and "dbp_mmhg" in clean:

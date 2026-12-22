@@ -108,64 +108,53 @@ class ReportContextService:
 
     @staticmethod
     def to_prompt_text(context: dict) -> str:
-        """Renders the structured context into plain text for the LLM prompt."""
+        """Renders only the measured values into plain text for the LLM prompt."""
         cr = context["current_reading"]
-        lines = []
 
-        lines.append("Current patient reading:")
-        lines.append(
-            f"  HR: {cr['hr_bpm']} bpm, SpO2: {cr['oxygen_spo2_pct']}%, "
-            f"RR: {cr['respiratory_rate_bpm']}/min, "
-            f"BP: {cr['sbp_mmhg']}/{cr['dbp_mmhg']} mmHg"
-        )
-        lines.append(
-            f"  Glucose: {cr['glucose_mgdl']} mg/dL, Cholesterol: {cr['cholesterol_mgdl']} mg/dL, "
-            f"Hemoglobin: {cr['hemoglobin_gdl']} g/dL"
-        )
-        lines.append(
-            f"  Temp: {cr['temperature_f']}°F, Weight: {cr['weight_kg']} kg, "
-            f"Steps: {cr['step_count']}"
-        )
-        lines.append(
-            f"  ECG flag: {cr['ecg']}, Stethoscope flag: {cr['stethoscope']}, "
-            f"Fall detected: {cr['fall_detected']}"
-        )
-        lines.append(f"  Age group: {cr['age_group']}, Sex: {cr['biological_sex']}")
-        lines.append("")
+        fields = [
+            ("hr_bpm", "Heart rate", " bpm"),
+            ("oxygen_spo2_pct", "SpO2", "%"),
+            ("respiratory_rate_bpm", "Respiratory rate", "/min"),
+            ("sbp_mmhg", "Systolic BP", " mmHg"),
+            ("dbp_mmhg", "Diastolic BP", " mmHg"),
+            ("temperature_f", "Temperature", " °F"),
+            ("glucose_mgdl", "Glucose", " mg/dL"),
+            ("cholesterol_mgdl", "Cholesterol", " mg/dL"),
+            ("hemoglobin_gdl", "Hemoglobin", " g/dL"),
+        ]
+        measured = [f"  {name}: {cr[key]}{unit}" for key, name, unit in fields
+                    if cr.get(key) is not None]
+        missing = [name for key, name, _ in fields if cr.get(key) is None]
 
-        lines.append("Rule Engine alerts:")
+        lines = ["Measured vitals:", *measured,
+                 f"Not measured: {', '.join(missing) or 'none'}",
+                 f"Age group: {cr.get('age_group') or 'unknown'}, "
+                 f"Sex: {cr.get('biological_sex') or 'unknown'}",
+                 "",
+                 "Rule Engine alerts:"]
+
         if context["alerts"]:
-            for a in context["alerts"]:
-                lines.append(f"  - {a}")
+            lines += [f"  - {a}" for a in context["alerts"]]
         else:
-            lines.append("  - None. All monitored parameters within normal range.")
+            lines.append("  - No alerts fired. This says nothing about vitals "
+                         "that were not measured.")
         lines.append(f"  Highest severity: {context['highest_severity']}")
-        lines.append("")
 
         mp = context["ml_prediction"]
         if mp.get("risk_score") is not None:
-            probs = mp.get("class_probabilities") or {}
-            probs_str = ", ".join(f"{k}={v:.2f}" for k, v in probs.items())
-            lines.append(
-                f"ML risk prediction: {mp['risk_label']} "
-                f"(risk_score={mp['risk_score']:.2f}) [{probs_str}]"
-            )
+            lines.append(f"\nML risk prediction: {mp['risk_label']} "
+                         f"(risk_score={mp['risk_score']:.2f})")
         else:
-            lines.append(f"ML risk prediction: {mp['risk_label']} (score unavailable)")
-        lines.append("")
+            lines.append("\nML risk prediction: not available")
 
-        lines.append(f"{len(context['similar_cases'])} most similar historical cases:")
-        for i, sc in enumerate(context["similar_cases"], start=1):
-            v = sc["vitals"]
-            # blood pressure may be nested (JSON-prototype metadata) or flat
-            # (real DB-backed metadata from build_faiss_index.py) — handle both.
-            bp = v.get("blood_pressure") or {"sbp_mmhg": v.get("sbp_mmhg"), "dbp_mmhg": v.get("dbp_mmhg")}
-            lines.append(
-                f"  {i}. Age {sc['age_group']}, {sc['biological_sex']} — "
-                f"HR {v.get('hr_bpm')}, SpO2 {v.get('oxygen_spo2_pct')}%, "
-                f"BP {bp.get('sbp_mmhg')}/{bp.get('dbp_mmhg')} → risk={sc['risk_label']}"
-            )
-            if sc.get("doctor_suggestion"):
-                lines.append(f"     Doctor note: \"{sc['doctor_suggestion']}\"")
+        if context["similar_cases"]:
+            lines.append("\nSimilar historical cases:")
+            for i, sc in enumerate(context["similar_cases"], start=1):
+                v = sc["vitals"]
+                bp = v.get("blood_pressure") or v
+                lines.append(
+                    f"  {i}. HR {v.get('hr_bpm')}, SpO2 {v.get('oxygen_spo2_pct')}%, "
+                    f"BP {bp.get('sbp_mmhg')}/{bp.get('dbp_mmhg')}, risk={sc['risk_label']}"
+                )
 
         return "\n".join(lines)

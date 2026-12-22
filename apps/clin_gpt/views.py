@@ -198,53 +198,25 @@ def analyze_patient_by_id(request, patient_id):
     from .services.report_context_service import ReportContextService
 
     try:
-        # 1. Find the patient and their latest reading
-        patient = Patient.objects.filter(external_patient_ref=str(patient_id)).first()
-        if not patient:
+        # 1. Fetch this patient's data from inteam_db
+        from .services.emr_data_service import fetch_patient_data
+
+        record = fetch_patient_data(patient_id)
+        if not record:
             return Response({
                 'success': False,
-                'message': f'No patient found for patient_id={patient_id}'
+                'message': f'No vitals found for patient_id={patient_id}'
             }, status=status.HTTP_404_NOT_FOUND)
 
-        reading = (VitalReading.objects
-                   .filter(patient=patient)
-                   .order_by('-recorded_at')
-                   .first())
-        if not reading:
-            return Response({
-                'success': False,
-                'message': f'No vitals recorded yet for patient_id={patient_id}'
-            }, status=status.HTTP_404_NOT_FOUND)
-
-        # 2. Serve a cached report if this patient's latest reading is unchanged
-        cache_key = f'patient_report:{patient.pk}:{reading.pk}'
+        # 2. Serve a cached report if the latest row is unchanged
+        cache_key = f"patient_report:{patient_id}:{record['row_id']}"
         cached_response = cache.get(cache_key)
         if cached_response:
             cached_response['data']['cached'] = True
             return Response(cached_response, status=status.HTTP_200_OK)
 
         # 3. Validation
-        raw_payload = {
-            'hr_bpm': reading.hr_bpm,
-            'oxygen_spo2_pct': reading.oxygen_spo2_pct,
-            'respiratory_rate_bpm': reading.respiratory_rate_bpm,
-            'sbp_mmhg': reading.sbp_mmhg,
-            'dbp_mmhg': reading.dbp_mmhg,
-            'glucose_mgdl': reading.glucose_mgdl,
-            'cholesterol_mgdl': reading.cholesterol_mgdl,
-            'hemoglobin_gdl': reading.hemoglobin_gdl,
-            'temperature_f': reading.temperature_f,
-            'weight_kg': reading.weight_kg,
-            'step_count': reading.step_count,
-            'ecg': int(bool(reading.ecg)),
-            'stethoscope': int(bool(reading.stethoscope)),
-            'fall_detected': int(bool(reading.fall_detected)),
-            'demographics': {
-                'age_group': patient.age_group,
-                'biological_sex': patient.biological_sex,
-            },
-        }
-        validation = ValidationService.validate(raw_payload)
+        validation = ValidationService.validate(record['vitals'])
         if not validation['valid']:
             return Response({
                 'success': False,
@@ -260,15 +232,16 @@ def analyze_patient_by_id(request, patient_id):
         # 5. Normalization -> FAISS -> ML (ML/FAISS failures must not block the report)
         ml_result = {}
         faiss_neighbors = []
-        try:
-            norm_input = dict(clean)
-            norm_input['demographics'] = demographics
-            norm = FeatureNormalizationService.normalize(norm_input)
-            neighbors = FAISSRetrievalService.search(norm['vector'], k=5)
-            faiss_neighbors = [(n.get('faiss_row'), n.get('distance')) for n in neighbors]
-            ml_result = MLRiskPredictionService.predict(norm['vector'], neighbors) or {}
-        except Exception as e:
-            logger.error(f"[analyze-patient] ML/FAISS step failed: {str(e)}")
+        if all(k in clean for k in ('hr_bpm', 'oxygen_spo2_pct', 'blood_pressure')):
+            try:
+                norm_input = dict(clean)
+                norm_input['demographics'] = demographics
+                norm = FeatureNormalizationService.normalize(norm_input)
+                neighbors = FAISSRetrievalService.search(norm['vector'], k=5)
+                faiss_neighbors = [(n.get('faiss_row'), n.get('distance')) for n in neighbors]
+                ml_result = MLRiskPredictionService.predict(norm['vector'], neighbors) or {}
+            except Exception as e:
+                logger.error(f"[analyze-patient] ML/FAISS step failed: {str(e)}")
 
         # 6. Report context -> LLM report
         context = ReportContextService.build_context(
@@ -290,7 +263,8 @@ def analyze_patient_by_id(request, patient_id):
             }, status=status.HTTP_502_BAD_GATEWAY)
 
         report['patient_id'] = patient_id
-        report['reading_recorded_at'] = reading.recorded_at.isoformat()
+        recorded = record['recorded_at']
+        report['reading_recorded_at'] = recorded.isoformat() if recorded else None
         report['highest_severity'] = rule_result.get('highest_severity', 'none')
         report['rule_engine_alerts'] = context.get('alerts', [])
         report['ml_prediction'] = context.get('ml_prediction')
@@ -299,6 +273,16 @@ def analyze_patient_by_id(request, patient_id):
             "It must be reviewed and approved by a licensed healthcare professional before "
             "any clinical action is taken. This system is not intended to replace clinical judgment."
         )
+
+        core = {'hr_bpm': 'heart rate', 'oxygen_spo2_pct': 'SpO2',
+                'blood_pressure': 'blood pressure'}
+        missing = [name for key, name in core.items() if key not in clean]
+        if missing:
+            report['confidence'] = 'low'
+            report['data_warning'] = (
+                f"Limited data: {', '.join(missing)} not measured. "
+                "The risk level covers only the measured vitals."
+            )
 
         response_body = {
             'success': True,

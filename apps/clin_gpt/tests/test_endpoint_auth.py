@@ -5,16 +5,15 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory
 
 from apps.clin_gpt import views
-from apps.clin_gpt.models import Patient
+from apps.clin_gpt.services import emr_data_service
 
 
 @override_settings(WEBHOOK_SHARED_SECRET='test-secret')
 class AnalyzePatientAuthTests(SimpleTestCase):
     def setUp(self):
-        patcher = patch.object(Patient, 'objects')
-        self.patients = patcher.start()
+        patcher = patch.object(emr_data_service, 'fetch_patient_data', return_value=None)
+        self.fetch = patcher.start()
         self.addCleanup(patcher.stop)
-        self.patients.filter.return_value.first.return_value = None
 
         patcher = patch.object(views, 'get_openai_service')
         self.openai = patcher.start()
@@ -28,7 +27,7 @@ class AnalyzePatientAuthTests(SimpleTestCase):
     def assert_unauthorized(self, response):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.data, {'success': False, 'message': 'Unauthorized'})
-        self.patients.filter.assert_not_called()
+        self.fetch.assert_not_called()
         self.openai.assert_not_called()
 
     def test_no_header(self):
@@ -44,5 +43,5 @@ class AnalyzePatientAuthTests(SimpleTestCase):
     def test_correct_header(self):
         response = self.get('test-secret')
         self.assertEqual(response.status_code, 404)
-        self.patients.filter.assert_called_once_with(external_patient_ref='1')
+        self.fetch.assert_called_once_with(1)
         self.openai.assert_not_called()
