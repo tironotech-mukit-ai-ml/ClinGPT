@@ -22,7 +22,6 @@ help:
 	@echo ""
 	@echo "Database Commands:"
 	@echo "  make migrate         - Run database migrations"
-	@echo "  make populate        - Populate clinical guidelines"
 	@echo "  make db-shell        - Open PostgreSQL shell"
 	@echo "  make db-status       - Show database status"
 	@echo ""
@@ -54,7 +53,6 @@ setup-local:
 	@pip install -r requirements.txt
 	@python scripts/install_spacy.py
 	@python manage.py migrate
-	@python manage.py populate_guidelines
 	@echo "✅ Local setup complete!"
 
 setup-prod:
@@ -65,7 +63,6 @@ setup-prod:
 	@docker-compose exec -T -u root django python scripts/install_spacy.py
 	@docker-compose restart django
 	@docker-compose exec -T django python manage.py migrate
-	@docker-compose exec -T django python manage.py populate_guidelines
 	@docker-compose exec -T django python manage.py collectstatic --noinput
 	@echo "✅ Production setup complete!"
 
@@ -105,8 +102,7 @@ ps:
 migrate:
 	docker-compose exec -T django python manage.py migrate
 
-populate:
-	docker-compose exec -T django python manage.py populate_guidelines
+
 
 db-shell:
 	docker exec -it inteam-ai-postgres psql -U ryhan -d inteam_ai
@@ -115,8 +111,6 @@ db-status:
 	@echo "Database Status:"
 	@docker exec inteam-ai-postgres psql -U ryhan -d inteam_ai -c "\dt"
 	@echo ""
-	@echo "Clinical Guidelines:"
-	@docker exec inteam-ai-postgres psql -U ryhan -d inteam_ai -c "SELECT COUNT(*) FROM clinical_guidelines;"
 	@echo ""
 	@echo "PHI Detection Logs:"
 	@docker exec inteam-ai-postgres psql -U ryhan -d inteam_ai -c "SELECT COUNT(*) FROM phi_detection_logs;"
