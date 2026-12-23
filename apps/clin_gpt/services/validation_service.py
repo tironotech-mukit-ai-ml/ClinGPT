@@ -4,7 +4,7 @@ validation_service.py
 ClinGPT — Validation Layer
 
 First stage of the pipeline. Every incoming wearable reading passes through
-here before touching the Rule Engine, RAG, or ML model.
+here before touching the Rule Engine or ML model.
 
 Responsibilities:
   1. Required-field check        — reject if mandatory fields are missing
@@ -222,7 +222,7 @@ class ValidationService:
             warnings.append(
                 f"Data quality score is low ({quality_score}) — "
                 f"only {present}/{len(OPTIONAL_VITALS)} optional vital fields present. "
-                f"RAG retrieval quality may be reduced."
+                f"Similar-case retrieval quality may be reduced."
             )
 
         logger.info(
