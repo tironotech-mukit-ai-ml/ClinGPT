@@ -325,7 +325,7 @@ docker restart inteam-ai-django
 
 ---
 
-### Issue: Layer 2 tests fail (PHI or RAG)
+### Issue: Layer 2 tests fail (PHI)
 
 **Common Causes**:
 
@@ -337,28 +337,6 @@ from apps.clin_gpt.services.phi_guardrail import get_phi_guardrail
 g = get_phi_guardrail()
 print('PHI Guardrail OK:', g.enabled)
 "
-```
-
-2. **RAG Service not initialized**:
-```bash
-# Test directly
-docker exec inteam-ai-django python -c "
-from apps.clin_gpt.services.rag_service import get_rag_service
-rag = get_rag_service()
-print('RAG Service OK:', rag.enabled)
-"
-```
-
-3. **No clinical guidelines**:
-```bash
-# Check guideline count
-docker exec inteam-ai-django python -c "
-from apps.clin_gpt.models import ClinicalGuideline
-print('Guidelines:', ClinicalGuideline.objects.count())
-"
-
-# Populate if empty
-docker exec inteam-ai-django python manage.py populate_guidelines
 ```
 
 ---
@@ -681,15 +659,6 @@ g.redact_phi('test text with John Doe and 555-1234')
 print(f'PHI detection: {(time.time()-start)*1000:.2f} ms')
 "
 
-# Test RAG retrieval speed
-docker exec inteam-ai-django python -c "
-import time
-from apps.clin_gpt.services.rag_service import get_rag_service
-rag = get_rag_service()
-start = time.time()
-rag.retrieve_relevant_guidelines({'symptoms': 'chest pain'})
-print(f'RAG retrieval: {(time.time()-start)*1000:.2f} ms')
-"
 ```
 
 **Solutions**:
@@ -714,13 +683,6 @@ docker exec inteam-ai-redis redis-cli ping
 # Vacuum PostgreSQL
 docker exec inteam-ai-postgres psql -U ryhan -d inteam_ai -c "VACUUM ANALYZE;"
 
-# Create pgvector index (if not exists)
-docker exec inteam-ai-postgres psql -U ryhan -d inteam_ai -c "
-CREATE INDEX IF NOT EXISTS idx_guideline_embedding
-ON clin_gpt_clinicalguideline
-USING ivfflat (embedding vector_cosine_ops)
-WITH (lists = 100);
-"
 ```
 
 ---
@@ -826,7 +788,7 @@ docker logs --tail 100 inteam-ai-django
 # Common causes:
 # - OpenAI API error
 # - Database connection lost
-# - RAG/PHI service error
+# - PHI service error
 # - Unhandled exception
 ```
 
@@ -970,9 +932,6 @@ docker exec inteam-ai-django python manage.py check --database default
 
 echo -e "\n=== Redis Connection ==="
 docker exec inteam-ai-redis redis-cli ping
-
-echo -e "\n=== Clinical Guidelines Count ==="
-docker exec inteam-ai-django python -c "from apps.clin_gpt.models import ClinicalGuideline; print(ClinicalGuideline.objects.count())"
 
 echo -e "\n=== Resource Usage ==="
 docker stats --no-stream inteam-ai-django inteam-ai-postgres inteam-ai-redis

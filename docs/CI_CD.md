@@ -15,7 +15,7 @@ The workflow is `.github/workflows/deploy.yml`.
 Installs the dependencies, runs flake8, downloads the Spacy model, then runs:
 
 - the unit tests: `python manage.py test apps.clin_gpt.tests.test_notifications apps.clin_gpt.tests.test_sensor_readings apps.clin_gpt.tests.test_endpoint_auth apps.clin_gpt.tests.test_alert_advice` (with dummy `VITALS_DB_ENGINE` and `LARAVEL_DB_ENGINE`);
-- the Django migrations, the guideline population step and a local Django server;
+- the Django migrations and a local Django server;
 - the integration script `test_clin_gpt.py`.
 
 ### Job `build-and-push`

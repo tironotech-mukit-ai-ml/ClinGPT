@@ -1,16 +1,14 @@
 """
 OpenAI Service - generates the vitals report used by analyze-patient,
-with PHI detection/redaction. The report does not use RAG retrieval.
-"""
+with PHI detection/redaction."""
 import openai
 from django.conf import settings
 import json
 import logging
 import threading
 
-# Import Guardrails and RAG services
+# Import Guardrails service
 from .phi_guardrail import get_phi_guardrail
-from .rag_service import get_rag_service
 logger = logging.getLogger(__name__)
 
 # Module-level singleton instance and lock
@@ -29,13 +27,12 @@ class OpenAIService:
         self.model = settings.OPENAI_MODEL
         self.timeout = getattr(settings, 'OPENAI_TIMEOUT', 30)  # 30 second timeout
 
-        # Initialize Guardrails and RAG (both use singleton pattern)
+        # Initialize Guardrails (singleton)
         self.guardrail = get_phi_guardrail()
-        self.rag = get_rag_service()
 
         logger.info(
             f"OpenAI Service initialized with Guardrails={self.guardrail.enabled}, "
-            f"RAG={self.rag.enabled}, Timeout={self.timeout}s"
+            f"Timeout={self.timeout}s"
         )
 
     def generate_vitals_report(self, report_context: dict) -> dict:
@@ -80,7 +77,7 @@ class OpenAIService:
                 f"unredacted (structured vitals data, low PHI risk): {e}"
             )
 
-        # STEP 2: No RAG — this schema has no symptoms/history free text.
+        # STEP 2: Build the prompt
         prompt = self._build_vitals_report_prompt(safe_context)
 
         try:

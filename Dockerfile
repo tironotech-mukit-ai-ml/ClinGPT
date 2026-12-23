@@ -24,7 +24,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 COPY scripts/install_spacy.py scripts/install_spacy.py
 RUN pip install --upgrade pip && \
-    pip install torch --index-url https://download.pytorch.org/whl/cpu && \
     pip install -r requirements.txt && \
     python scripts/install_spacy.py
 

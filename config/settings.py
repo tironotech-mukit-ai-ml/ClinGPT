@@ -233,12 +233,6 @@ GUARDRAILS_REDACTION_ENTITIES = [
     'MRN', 'NPI', 'ZIP_CODE',
 ]
 
-# RAG Configuration (Vector Database)
-RAG_ENABLED = os.getenv('RAG_ENABLED', 'True') == 'True'
-RAG_EMBEDDING_MODEL = os.getenv('RAG_EMBEDDING_MODEL', 'sentence-transformers/all-MiniLM-L6-v2')
-RAG_EMBEDDING_DIMENSION = int(os.getenv('RAG_EMBEDDING_DIMENSION', '384'))
-RAG_TOP_K_RESULTS = int(os.getenv('RAG_TOP_K_RESULTS', '5'))
-RAG_SIMILARITY_THRESHOLD = float(os.getenv('RAG_SIMILARITY_THRESHOLD', '0.5'))
 
 # Spacy Model for NER (used by Presidio)
 SPACY_MODEL = os.getenv('SPACY_MODEL', 'en_core_web_sm')
