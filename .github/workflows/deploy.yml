@@ -81,17 +81,6 @@ jobs:
         run: |
           python manage.py migrate --noinput
 
-      - name: Populate clinical guidelines
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          DJANGO_SETTINGS_MODULE: config.settings
-          DEBUG: True
-          SECRET_KEY: test-secret-key-for-ci
-          DATABASE_URL: sqlite:///db_test.sqlite3
-          REDIS_URL: redis://localhost:6379/0
-        run: |
-          python manage.py populate_guidelines
-
       - name: Start Django server
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
