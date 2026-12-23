@@ -15,7 +15,6 @@
 | **[DEVELOPMENT_GUIDE](docs/DEVELOPMENT.md)** | 💻 Local development setup |
 | **[DOCKER_GUIDE](docs/DOCKER.md)** | 🐳 Container management |
 | **[CI-CD_GUIDE](docs/CI_CD.md)** | ⚙️ GitHub Actions pipeline |
-| **[RAG_SYSTEM](docs/RAG_SYSTEM.md)** | 🔍 Clinical guidelines & vector search |
 | **[GUARDRAILS](docs/GUARDRAILS.md)** | 🛡️ PHI protection & HIPAA compliance |
 | **[TROUBLESHOOTING](docs/TROUBLESHOOTING.md)** | 🔧 Common issues & solutions |
 
@@ -24,7 +23,6 @@
 A **HIPAA-compliant** clinical analysis service that intelligently combines:
 
 - **🛡️ PHI Guardrails**: Automatic detection and redaction of Protected Health Information using Microsoft Presidio
-- **📚 Clinical Guidelines**: Stored with vector embeddings; not currently used by the API endpoints
 - **🧠 AI Analysis**: GPT-4 powered clinical insights with confidence scoring
 - **🔍 Similar-Case Search**: FAISS search over historical cases, used by the patient report
 - **⚡ Performance**: Singleton pattern, Redis caching, optimized for production
@@ -71,7 +69,7 @@ The webhook does not store readings. The patient and reading data used by the re
 
 ### Supporting Infrastructure
 
-- **PostgreSQL 16 + pgvector** (port 5433, localhost only): tables `patients`, `vital_readings`, `clinical_guidelines`, `phi_detection_logs`.
+- **PostgreSQL 16 + pgvector** (port 5433, localhost only): tables `patients`, `vital_readings`, `phi_detection_logs`.
 - **Redis 7** (port 6379, localhost only): the container runs, but the cache is kept in each worker's memory unless `CACHE_BACKEND` is set.
 - **OpenAI** (alert suggestion and patient report) and **Firebase Cloud Messaging** (push) are called from the service.
 
@@ -111,7 +109,6 @@ That's it! This will:
 - Start all Docker services
 - Install Spacy model for PHI detection
 - Run database migrations
-- Populate clinical guidelines
 
 ### Option 2: Step-by-Step Makefile
 ```bash
@@ -134,7 +131,6 @@ docker-compose up -d
 
 # 3. Setup database
 docker-compose exec -T django python manage.py migrate
-docker-compose exec -T django python manage.py populate_guidelines
 ```
 
 ### Spacy Model Installation
@@ -197,9 +193,7 @@ A normal reading returns `"notification_status": "not_required"` and sends no pu
 - Audit logging in database
 - HIPAA compliance features
 
-### RAG (Clinical Guidelines)
-- Code and management commands for storing clinical guidelines with vector embeddings (pgvector)
-- Not used by either API endpoint at present
+
 
 ### AI Analysis
 - GPT-4 powered insights
@@ -265,13 +259,6 @@ POSTGRES_PASSWORD=secure-password
 GUARDRAILS_ENABLED=True
 GUARDRAILS_LOG_PHI_DETECTIONS=True
 
-# RAG (Retrieval-Augmented Generation)
-RAG_ENABLED=True
-RAG_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
-RAG_EMBEDDING_DIMENSION=384
-RAG_TOP_K_RESULTS=5
-RAG_SIMILARITY_THRESHOLD=0.3  # 0.3 = balanced, 0.5 = strict, 0.2 = permissive
-```
 
 **Note:** No endpoint currently retrieves guidelines. With `RAG_ENABLED=True`, the embedding model still loads when the report service is first created.
 
@@ -342,28 +329,23 @@ docker-compose exec -T django python manage.py <command>
 inteam-ai-service/
 ├── apps/
 │   └── clin_gpt/
-│       ├── models.py              # ClinicalGuideline, PHIDetectionLog
+│       ├── models.py              #Patient, VitalReading.
 │       ├── views.py               # API endpoints
 │       ├── serializers.py         # Request/response schemas
 │       ├── services/
 │       │   ├── openai_service.py  # Main orchestrator
 │       │   ├── phi_guardrail.py   # PHI detection/redaction
-│       │   └── rag_service.py     # Vector search
-│       └── management/commands/
-│           ├── populate_guidelines.py
-│           └── setup_guardrails_rag.py
+│       │   └── │       └── management/commands/   # Index build, training, polling
 ├── config/
 │   ├── settings.py                # Django configuration
 │   ├── urls.py                    # URL routing
 │   └── wsgi.py                    # WSGI entry point
-├── data/
-│   └── sample_guidelines.json     # 20 clinical guidelines
+├── data/                          # Sample case data
 ├── docs/                          # Additional documentation
 │   ├── DEPLOYMENT_GUIDE.md        # Deployment instructions
 │   ├── DEVELOPMENT_GUIDE.md       # Local development setup
 │   ├── DOCKER_GUIDE.md            # Docker configuration details
 │   ├── CI-CD_GUIDE.md             # CI/CD pipeline guide
-│   ├── RAG_SYSTEM.md              # RAG system and vector search
 │   └── GUARDRAILS.md              # PHI protection and compliance
 ├── Dockerfile                     # Production image
 ├── docker-compose.yml             # Service orchestration
@@ -374,7 +356,6 @@ inteam-ai-service/
 ├── tests/
 │   ├── test_api.py                # API endpoint tests
 │   ├── test_guardrails.py         # PHI guardrails tests
-│   └── test_rag.py                # RAG system tests
 └── .env.example                   # Environment variable template
 ```
 
@@ -390,7 +371,6 @@ The test suite validates all system components and is **READ-ONLY** - safe for p
 - ✅ Database connectivity and data
 - ✅ API endpoints (health, analysis)
 - ✅ PHI detection and redaction
-- ✅ RAG system (clinical guidelines)
 - ✅ PHI logging to database
 - ✅ Makefile commands
 
@@ -427,7 +407,6 @@ CI=true python test_full_system.py
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) - Local development setup
 - [docs/DOCKER.md](docs/DOCKER.md) - Docker configuration details
 - [docs/CI_CD.md](docs/CI_CD.md) - CI/CD pipeline and GitHub Actions
-- [docs/RAG_SYSTEM.md](docs/RAG_SYSTEM.md) - RAG system and vector search
 - [docs/GUARDRAILS.md](docs/GUARDRAILS.md) - PHI protection and compliance
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) - Common issues and solutions
 
@@ -461,7 +440,5 @@ docker-compose exec -T -u root django python -m spacy download en_core_web_lg
 docker-compose restart django
 ```
 
-### Guidelines not returning
-```bash
 docker-compose exec -T django python manage.py populate_guidelines
 ```
